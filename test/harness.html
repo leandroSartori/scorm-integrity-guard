@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCORM Integrity Guard — test harness</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f3f4f6; color: #111; }
+  header { background: #1f2937; color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 4px 0 0; font-size: 12px; opacity: .7; }
+  .wrap { display: flex; gap: 20px; padding: 20px; flex-wrap: wrap; }
+  .course { flex: 1 1 420px; background: #fff; border-radius: 10px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .panel { flex: 0 0 360px; background: #0f1115; color: #d1d5db; border-radius: 10px; padding: 16px; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; margin: 0 0 8px; }
+  .score { font-size: 34px; font-weight: 700; margin: 4px 0 12px; }
+  .score small { font-size: 12px; font-weight: 400; color: #9ca3af; }
+  .bar { height: 10px; background: #374151; border-radius: 5px; overflow: hidden; margin-bottom: 14px; }
+  .bar > div { height: 100%; width: 0; background: #22c55e; transition: width .2s, background .2s; }
+  ul.sigs { list-style: none; padding: 0; margin: 0 0 14px; }
+  ul.sigs li { padding: 4px 8px; background: #1f2937; border-radius: 5px; margin-bottom: 4px; }
+  ul.sigs .w { float: right; color: #f59e0b; }
+  .g-automation { border-left: 3px solid #ef4444; }
+  .g-environment { border-left: 3px solid #f59e0b; }
+  .g-extension { border-left: 3px solid #a855f7; }
+  .g-behavioral { border-left: 3px solid #3b82f6; }
+  .lms { max-height: 160px; overflow: auto; background: #1f2937; border-radius: 5px; padding: 8px; white-space: pre-wrap; }
+  button { font: inherit; padding: 9px 14px; border: 0; border-radius: 7px; cursor: pointer; background: #2563eb; color: #fff; margin: 0 6px 8px 0; }
+  button.warn { background: #b91c1c; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 70px; font: inherit; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; }
+  .sim button { background: #374151; }
+  code { background: #eef; padding: 1px 4px; border-radius: 3px; }
+</style>
+
+<!-- Simulate automation signals that must exist BEFORE guard.js loads.
+     Toggle them via URL query, e.g. harness.html?webdriver=1&global=1 -->
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  try { if (q.get('webdriver')) Object.defineProperty(navigator, 'webdriver', { get: function () { return true; } }); } catch (e) {}
+  try { if (q.get('global')) window.__playwright = {}; } catch (e) {}
+  try { if (q.get('ua')) Object.defineProperty(navigator, 'userAgent', { get: function () { return 'Mozilla/5.0 HeadlessChrome/120 Safari/537.36'; } }); } catch (e) {}
+})();
+</script>
+
+<!-- Mock LMS: provide a SCORM 2004 API on the top window and log every call. -->
+<script>
+(function () {
+  var logEl;
+  function log(line) {
+    (window.__lmsLog = window.__lmsLog || []).push(line);
+    if (!logEl) logEl = document.getElementById('lms');
+    if (logEl) logEl.textContent = window.__lmsLog.join('\n');
+  }
+  window.__lmsLog = [];
+  window.API_1484_11 = {
+    Initialize: function () { log('Initialize()'); return 'true'; },
+    Terminate:  function () { log('Terminate()'); return 'true'; },
+    GetValue:   function (k) { log('GetValue(' + k + ')'); return ''; },
+    SetValue:   function (k, v) { log('SetValue(' + k + ', ' + v + ')'); return 'true'; },
+    Commit:     function () { log('Commit()'); return 'true'; },
+    GetLastError: function () { return '0'; },
+    GetErrorString: function () { return ''; },
+    GetDiagnostic: function () { return ''; }
+  };
+  window.__lmsNote = log;
+})();
+</script>
+
+<!-- Configure + load the real guard. -->
+<script>
+  var q = new URLSearchParams(location.search);
+  window.__SCORM_GUARD_CONFIG = {
+    debug: true,
+    mode: q.get('mode') === 'warn' ? 'warn' : 'block',
+    // Shorten the grace window so the demo reacts quickly:
+    behavioralGraceMs: 800
+  };
+</script>
+<script src="../src/guard.js"></script>
+</head>
+
+<body>
+<header>
+  <h1>SCORM Integrity Guard — test harness</h1>
+  <p>Mock SCORM 2004 course. The real <code>guard.js</code> is running. Mode:
+     block on high confidence, report incomplete to the (mock) LMS.</p>
+</header>
+
+<div class="wrap">
+  <div class="course">
+    <h2>Module 3 — Knowledge check</h2>
+    <p>Describe, in your own words, why fail-open matters for integrity tooling.</p>
+    <textarea id="answer" placeholder="Type your answer..."></textarea>
+    <p style="margin-top:14px">
+      <button id="next">Submit &amp; continue &rarr;</button>
+    </p>
+
+    <hr style="margin:22px 0;border:0;border-top:1px solid #eee">
+    <div class="sim">
+      <h2 style="font-size:12px;color:#6b7280">Simulate an AI agent</h2>
+      <p style="font-size:13px;color:#6b7280">These reproduce what automation does. Static tells need a reload with query flags; behavioural ones fire live.</p>
+      <button onclick="location.search='?webdriver=1'">Reload as webdriver</button>
+      <button onclick="location.search='?global=1'">Reload with automation global</button>
+      <button onclick="location.search='?ua=headless'">Reload as HeadlessChrome</button>
+      <br>
+      <button class="warn" id="simClick">Synthetic click on Submit</button>
+      <button class="warn" id="simFill">Programmatically fill answer</button>
+      <button onclick="location.search=''">Reset (reload clean)</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Suspicion score</h2>
+    <div class="score" id="score">0.00 <small>/ block at 0.85</small></div>
+    <div class="bar"><div id="barfill"></div></div>
+    <h2>Active signals</h2>
+    <ul class="sigs" id="sigs"><li style="background:none;color:#6b7280">none</li></ul>
+    <h2>SCORM</h2>
+    <div id="scorm" style="margin-bottom:14px;color:#9ca3af">discovering…</div>
+    <h2>LMS API calls</h2>
+    <div class="lms" id="lms">(none yet)</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var scoreEl = document.getElementById('score');
+  var barEl = document.getElementById('barfill');
+  var sigsEl = document.getElementById('sigs');
+  var scormEl = document.getElementById('scorm');
+
+  function render(score, signals) {
+    var pct = Math.round(score * 100);
+    scoreEl.innerHTML = score.toFixed(2) + ' <small>/ block at 0.85</small>';
+    barEl.style.width = pct + '%';
+    barEl.style.background = score >= 0.85 ? '#ef4444' : score >= 0.5 ? '#f59e0b' : '#22c55e';
+    if (!signals.length) {
+      sigsEl.innerHTML = '<li style="background:none;color:#6b7280">none</li>';
+    } else {
+      sigsEl.innerHTML = signals.map(function (s) {
+        return '<li class="g-' + s.group + '">' + s.label +
+               '<span class="w">' + s.weight + '</span></li>';
+      }).join('');
+    }
+  }
+
+  if (window.SIG) {
+    SIG.on('score', function (d) { render(d.score, d.signals); });
+    SIG.on('detect', function (d) { window.__lmsNote && window.__lmsNote('>>> DETECT fired, score=' + d.score.toFixed(2)); });
+    render(SIG.getScore(), SIG.getSignals());
+    var info = SIG.getScormInfo();
+    scormEl.textContent = info && info.found ? ('connected — SCORM ' + info.version) : 'no LMS API found';
+  } else {
+    scormEl.textContent = 'guard.js did not load';
+  }
+
+  // Behavioural simulations: dispatched events have isTrusted === false,
+  // exactly like page-level JS injection / naive automation.
+  document.getElementById('simClick').addEventListener('click', function (e) {
+    e.stopPropagation();
+    document.getElementById('next').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }, true);
+
+  document.getElementById('simFill').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var a = document.getElementById('answer');
+    a.value = 'This is an answer that appeared without any typing, as an agent would set it.';
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+  }, true);
+
+  document.getElementById('next').addEventListener('click', function () {
+    window.__lmsNote && window.__lmsNote('(learner clicked Submit)');
+  });
+})();
+</script>
+</body>
+</html>

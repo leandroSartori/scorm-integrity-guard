@@ -1,0 +1,76 @@
+/*
+ * Shared injection logic used by BOTH the CLI (inject.js) and the browser web
+ * tool. Pure and zip-library-agnostic: it works on names + decoded text, so the
+ * caller owns unzip/zip (Node fflate vs browser fflate).
+ */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+  else root.SIGInjectorCore = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var MARKER = 'SIG-INJECTED';
+
+  function guardVersion(guardSource) {
+    return (guardSource.match(/VERSION\s*=\s*'([^']+)'/) || [null, '0'])[1];
+  }
+
+  function buildInjection(guardSource, cfg) {
+    // The slash in the closing tags is escaped (<\/script>) so this file can
+    // itself be inlined into an HTML page without the parser ending early;
+    // at runtime the escape is a no-op and real closing tags are produced.
+    return (
+      '\n<!--' + MARKER + ' v' + guardVersion(guardSource) + '-->\n' +
+      '<script>window.__SCORM_GUARD_CONFIG=' + JSON.stringify(cfg) + ';<\/script>\n' +
+      '<script>/*! SCORM Integrity Guard */\n' + guardSource + '\n<\/script>\n'
+    );
+  }
+
+  function injectHtml(html, injection) {
+    if (html.indexOf(MARKER) !== -1) return { html: html, injected: false, reason: 'already injected' };
+    var m = html.match(/<head[^>]*>/i);
+    if (m) { var a = m.index + m[0].length; return { html: html.slice(0, a) + injection + html.slice(a), injected: true, where: 'after <head>' }; }
+    m = html.match(/<html[^>]*>/i);
+    if (m) { var b = m.index + m[0].length; return { html: html.slice(0, b) + injection + html.slice(b), injected: true, where: 'after <html>' }; }
+    return { html: injection + html, injected: true, where: 'prepended' };
+  }
+
+  function parseManifestHrefs(xml) {
+    var out = [], re = /href\s*=\s*["']([^"']+)["']/gi, m;
+    while ((m = re.exec(xml))) {
+      var href = m[1].split('?')[0].split('#')[0].replace(/^\.\//, '');
+      if (/\.html?$/i.test(href)) out.push(decodeURIComponent(href));
+    }
+    return out;
+  }
+
+  function isHtml(name) { return /\.html?$/i.test(name); }
+  function norm(p) { return p.replace(/^\.?\//, '').toLowerCase(); }
+  function basename(p) { return p.split('/').pop(); }
+
+  // names: array of file paths in the package. manifestText: imsmanifest.xml
+  // contents or null. Returns the subset of HTML names to inject into.
+  function collectTargets(names, manifestText, manifestOnly) {
+    var htmlNames = names.filter(isHtml);
+    if (!manifestOnly || !manifestText) return htmlNames;
+    var hrefs = parseManifestHrefs(manifestText).map(norm);
+    if (!hrefs.length) return htmlNames;
+    var picked = htmlNames.filter(function (k) {
+      var nk = norm(k);
+      return hrefs.some(function (h) {
+        return nk === h || nk.indexOf('/' + h) === nk.length - h.length - 1 ||
+               h.indexOf('/' + nk) === h.length - nk.length - 1 || basename(nk) === basename(h);
+      });
+    });
+    return picked.length ? picked : htmlNames;
+  }
+
+  return {
+    MARKER: MARKER,
+    guardVersion: guardVersion,
+    buildInjection: buildInjection,
+    injectHtml: injectHtml,
+    parseManifestHrefs: parseManifestHrefs,
+    collectTargets: collectTargets
+  };
+});

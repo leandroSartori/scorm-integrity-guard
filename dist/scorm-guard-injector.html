@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCORM Integrity Guard — protect a course</title>
+<style>
+  :root { --blue:#2563eb; --ink:#111827; --muted:#6b7280; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f3f4f6; color: var(--ink); }
+  .page { max-width: 680px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+  .card { background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .drop { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 44px 20px; text-align: center; transition: .15s; cursor: pointer; background: #fafafa; }
+  .drop.hot { border-color: var(--blue); background: #eff6ff; }
+  .drop .big { font-size: 40px; }
+  .drop p { margin: 10px 0 0; color: var(--muted); }
+  .drop strong { color: var(--ink); }
+  input[type=file] { display: none; }
+  .opts { display: flex; align-items: center; gap: 10px; margin: 18px 2px 0; font-size: 14px; color: var(--muted); }
+  select { font: inherit; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 7px; }
+  .result { margin-top: 22px; display: none; }
+  .result.show { display: block; }
+  .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 16px; }
+  .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 16px; }
+  .files { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+  .dl { display: inline-block; margin-top: 16px; background: var(--blue); color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 9px; font-weight: 600; }
+  .steps { margin: 30px 0 0; font-size: 14px; color: var(--muted); line-height: 1.7; }
+  .steps b { color: var(--ink); }
+  footer { margin-top: 28px; font-size: 12px; color: #9ca3af; text-align: center; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Protect a SCORM course</h1>
+  <p class="sub">Drop your course file below. You'll get back the same course with
+     AI / automation detection built in &mdash; ready to upload to your LMS.
+     Everything happens on your device; nothing is uploaded anywhere.</p>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="big">&#128230;</div>
+      <p><strong>Drag your SCORM .zip here</strong><br>or click to choose a file</p>
+    </div>
+    <input type="file" id="file" accept=".zip,application/zip">
+
+    <div class="opts">
+      <label>If AI is detected:</label>
+      <select id="mode">
+        <option value="block" selected>Block the course (recommended)</option>
+        <option value="warn">Only warn (for testing)</option>
+      </select>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="humancheck"> Add a "slide to verify you're human" check when the course opens (extra protection)</label>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="badge"> Show a live detection-score badge on screen (for testing)</label>
+    </div>
+
+    <div class="result" id="result"></div>
+  </div>
+
+  <div class="steps">
+    <b>Then:</b> upload the downloaded <b>&hellip;-protected.zip</b> to your LMS exactly
+    like a normal course. That's it &mdash; no install, no setup for learners.
+  </div>
+
+  <footer>SCORM Integrity Guard v0.3.0 &middot; runs entirely in your browser</footer>
+</div>
+
+<!-- guard.js source, read as raw text and injected into the course -->
+<script id="sig-guard-source" type="text/plain">/*!
+ * SCORM Integrity Guard  (guard.js)
+ * ---------------------------------
+ * A single self-contained script you embed into a SCORM course. It watches for
+ * signs that the course is being driven by an AI browser agent / automation
+ * rather than a human, and — only when it is *confident* — blocks the course
+ * and reports an incomplete status back to the LMS.
+ *
+ * Design principles:
+ *   - Fail OPEN. Weak hunches never block a real learner; we only act on a
+ *     high-confidence combined score.
+ *   - Layered. Many independent signals (automation flags, environment
+ *     fingerprint, injected-extension probes, behaviour) feed one scoring
+ *     engine. No single spoofable check decides anything on its own.
+ *   - Self-contained. No dependencies, no network. Safe to inline into a
+ *     SCORM package's HTML.
+ *
+ * It is deliberately testable: all detection logic is exposed as pure-ish
+ * functions so it can be exercised from Node (see test/).
+ *
+ * NOTE: detection is probabilistic and an arms race. This raises the cost of
+ * cheating; it is not an absolute guarantee. A human who reads a question and
+ * pastes it into an AI in another window is invisible to in-course JS.
+ */
+(function (root) {
+  'use strict';
+
+  var VERSION = '0.3.0';
+
+  // ---------------------------------------------------------------------------
+  // Configuration
+  // ---------------------------------------------------------------------------
+  var DEFAULTS = {
+    autostart: true,          // set false to construct manually (tests)
+    mode: 'block',            // 'block' = overlay + halt; 'warn' = banner only
+    blockThreshold: 0.85,     // combined score at/above which we act
+    warnThreshold: 0.5,       // score at which we emit a 'warn' event / log
+    behavioralGraceMs: 4000,  // ignore behaviour-only score before this much time
+    debug: false,             // console logging + verbose signal detail
+    debugBadge: false,        // show a small on-screen live score badge (for testing)
+    humanCheck: {             // active "prove you're human" slide gate (opt-in)
+      enabled: false,
+      onStart: true,          // challenge once when the course opens
+      periodicMs: 0,          // >0 => re-challenge every N ms
+      minMoves: 12,           // continuous pointer movements required
+      minDurationMs: 300,     // faster than this = not a human drag
+      maxDurationMs: 20000    // slower than this = let them retry (not flagged)
+    },
+    typing: {                 // keystroke-rhythm analysis
+      minSamples: 8,          // keystrokes needed before judging
+      minHumanIntervalMs: 30, // median gap below this = inhumanly fast
+      maxUniformCoV: 0.12,    // interval variation below this = robotic cadence
+      window: 25              // rolling window of recent keystrokes
+    },
+    groups: {                 // toggle whole detector families
+      automation: true,
+      environment: true,
+      extension: true,
+      behavioral: true
+    },
+    knownExtensionIds: [],    // optional chrome-extension IDs to probe (fragile)
+    scorm: {
+      report: true,           // talk to the LMS at all
+      setIncomplete: true,    // mark lesson incomplete so a re-attempt is needed
+      writeNote: true         // leave a note in suspend_data / comments
+    },
+    messages: {
+      title: 'Automated activity detected',
+      body: 'This training must be completed by a person. Automated or AI-assisted ' +
+            'completion is not permitted. Your attempt has been stopped and not ' +
+            'recorded as complete. Please close this and restart the training yourself.',
+      restart: 'Restart training',
+      humanTitle: 'Quick human check',
+      humanBody: 'Slide the button all the way to the right to continue the training.'
+    }
+  };
+
+  function deepMerge(base, override) {
+    var out = {}, k;
+    for (k in base) if (Object.prototype.hasOwnProperty.call(base, k)) out[k] = base[k];
+    if (!override) return out;
+    for (k in override) {
+      if (!Object.prototype.hasOwnProperty.call(override, k)) continue;
+      if (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) &&
+          override[k] && typeof override[k] === 'object' && !Array.isArray(override[k])) {
+        out[k] = deepMerge(out[k], override[k]);
+      } else {
+        out[k] = override[k];
+      }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scoring
+  // ---------------------------------------------------------------------------
+  // We combine independent signals with a "probabilistic OR":
+  //   score = 1 - Π(1 - weight_i)
+  // Several weak signals reinforce each other, one strong signal dominates, and
+  // the result stays in [0, 1). A signal's `weight` is roughly "if this alone
+  // were true, how suspicious is it".
+  function combineScore(signals) {
+    var inv = 1;
+    for (var i = 0; i < signals.length; i++) {
+      var w = signals[i].weight;
+      if (w < 0) w = 0; if (w > 0.999) w = 0.999;
+      inv *= (1 - w);
+    }
+    return 1 - inv;
+  }
+
+  // Analyse keystroke timing. Pure: given an array of keydown timestamps, decide
+  // whether the rhythm is inhumanly fast or unnaturally uniform. Human typing has
+  // variable inter-key gaps (high coefficient of variation); agents typing
+  // char-by-char are typically too fast or metronomic.
+  function analyzeTypingRhythm(times, cfg) {
+    var n = times.length;
+    if (n < cfg.minSamples) return { fast: false, uniform: false, samples: n };
+    var iv = [], i;
+    for (i = 1; i < n; i++) iv.push(times[i] - times[i - 1]);
+    var sorted = iv.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    var mean = 0; for (i = 0; i < iv.length; i++) mean += iv[i]; mean /= iv.length;
+    var varc = 0; for (i = 0; i < iv.length; i++) { var d = iv[i] - mean; varc += d * d; } varc /= iv.length;
+    var cov = mean > 0 ? Math.sqrt(varc) / mean : 0;
+    return { fast: median < cfg.minHumanIntervalMs, uniform: cov < cfg.maxUniformCoV, median: median, cov: cov, mean: mean, samples: n };
+  }
+
+  // Judge a completed slide challenge. Pure: given the measured stats, decide
+  // pass / human-retry / agent-fail. Only agent-characteristic completions flag.
+  function evaluateChallenge(stats, cfg) {
+    if (!stats.reachedEnd) return { pass: false, agent: false, reason: 'incomplete' };
+    if (stats.allTrusted === false) return { pass: false, agent: true, reason: 'synthetic-input' };
+    if (stats.moves < cfg.minMoves) return { pass: false, agent: true, reason: 'too-few-moves' };
+    if (stats.durationMs < cfg.minDurationMs) return { pass: false, agent: true, reason: 'instant' };
+    if (stats.durationMs > cfg.maxDurationMs) return { pass: false, agent: false, reason: 'too-slow' };
+    return { pass: true, agent: false, reason: 'ok' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Static detectors — evaluated once at load from the environment.
+  // Each returns a signal object {id,label,group,weight,detail} or null.
+  // Pure given `env` = { navigator, window, document }.
+  // ---------------------------------------------------------------------------
+  var AUTOMATION_GLOBALS = [
+    '__webdriver_evaluate', '__selenium_evaluate', '__webdriver_script_function',
+    '__webdriver_script_func', '__webdriver_script_fn', '__fxdriver_evaluate',
+    '__driver_unwrapped', '__webdriver_unwrapped', '__driver_evaluate',
+    '__selenium_unwrapped', '__fxdriver_unwrapped', '_Selenium_IDE_Recorder',
+    '_selenium', 'callSelenium', 'callPhantom', '_phantom', '__nightmare',
+    'domAutomation', 'domAutomationController', '__playwright', '__puppeteer',
+    '__pw_manual', 'webdriver'
+  ];
+
+  function detectWebdriverFlag(env) {
+    try {
+      if (env.navigator && env.navigator.webdriver === true) {
+        return sig('nav-webdriver', 'navigator.webdriver is true', 'automation', 0.9);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function detectAutomationGlobals(env) {
+    var hits = [], w = env.window || {}, d = env.document || {};
+    for (var i = 0; i < AUTOMATION_GLOBALS.length; i++) {
+      var key = AUTOMATION_GLOBALS[i];
+      try { if (key in w && w[key] !== undefined) hits.push(key); } catch (e) {}
+    }
+    // ChromeDriver injects a document property like $cdc_asdjflasutopfhvcZLmcfl_
+    try {
+      for (var p in d) { if (p.indexOf('$cdc_') === 0 || p.indexOf('$chrome_asyncScriptInfo') === 0) hits.push(p); }
+    } catch (e) {}
+    if (hits.length) {
+      return sig('automation-globals', 'Automation framework globals present', 'automation', 0.85,
+        { found: hits });
+    }
+    return null;
+  }
+
+  function detectHeadlessUA(env) {
+    try {
+      var ua = (env.navigator && env.navigator.userAgent) || '';
+      if (/Headless/i.test(ua)) return sig('headless-ua', 'HeadlessChrome in user agent', 'automation', 0.9, { ua: ua });
+    } catch (e) {}
+    return null;
+  }
+
+  function detectEmptyPlugins(env) {
+    try {
+      var n = env.navigator;
+      if (!n) return null;
+      var ua = n.userAgent || '';
+      // Only meaningful on desktop Chrome/Edge, where real browsers expose plugins.
+      var looksDesktopChrome = /Chrome\//.test(ua) && !/Mobile|Android/i.test(ua);
+      if (looksDesktopChrome && n.plugins && n.plugins.length === 0) {
+        return sig('empty-plugins', 'No browser plugins on desktop Chrome', 'environment', 0.3);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function detectEmptyLanguages(env) {
+    try {
+      var n = env.navigator;
+      if (n && (n.languages === undefined || (n.languages && n.languages.length === 0))) {
+        return sig('empty-languages', 'navigator.languages empty', 'environment', 0.3);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function detectMissingChromeObject(env) {
+    try {
+      var n = env.navigator, w = env.window;
+      var ua = (n && n.userAgent) || '';
+      if (/Chrome\//.test(ua) && !/Edg\//.test(ua) && w && !w.chrome) {
+        return sig('missing-chrome', 'window.chrome missing on Chrome UA', 'environment', 0.4);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function detectHeadlessWebGL(env) {
+    try {
+      var d = env.document;
+      if (!d || !d.createElement) return null;
+      var canvas = d.createElement('canvas');
+      var gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (!gl) return null;
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (!ext) return null;
+      var renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+      if (/SwiftShader|llvmpipe|Software|Mesa OffScreen/i.test(renderer)) {
+        return sig('swiftshader', 'Software WebGL renderer (headless tell)', 'environment', 0.6, { renderer: renderer });
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // CDP (Chrome DevTools Protocol) leaves a subtle tell: when a debugger is
+  // attached, serialising an Error reads its `.stack`, so a getter on `.stack`
+  // fires. Many automation agents attach via CDP.
+  function detectCDP(env) {
+    try {
+      var w = env.window;
+      if (!w || !w.Error) return null;
+      var fired = false;
+      var e = new w.Error();
+      Object.defineProperty(e, 'stack', { configurable: true, get: function () { fired = true; return ''; } });
+      // Some environments call console.* which triggers CDP serialisation.
+      (w.console && w.console.debug ? w.console.debug : function () {})(e);
+      if (fired) return sig('cdp-stack', 'DevTools/CDP stack serialisation detected', 'automation', 0.8);
+    } catch (e) {}
+    return null;
+  }
+
+  var STATIC_DETECTORS = [
+    { fn: detectWebdriverFlag,      group: 'automation' },
+    { fn: detectAutomationGlobals,  group: 'automation' },
+    { fn: detectHeadlessUA,         group: 'automation' },
+    { fn: detectCDP,                group: 'automation' },
+    { fn: detectEmptyPlugins,       group: 'environment' },
+    { fn: detectEmptyLanguages,     group: 'environment' },
+    { fn: detectMissingChromeObject,group: 'environment' },
+    { fn: detectHeadlessWebGL,      group: 'environment' }
+  ];
+
+  function runStaticDetectors(env, groups) {
+    var out = [];
+    for (var i = 0; i < STATIC_DETECTORS.length; i++) {
+      var d = STATIC_DETECTORS[i];
+      if (groups && groups[d.group] === false) continue;
+      var s = null;
+      try { s = d.fn(env); } catch (e) {}
+      if (s) out.push(s);
+    }
+    return out;
+  }
+
+  function sig(id, label, group, weight, detail) {
+    return { id: id, label: label, group: group, weight: weight, detail: detail || null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Extension probes — optional, fragile. If you know an AI assistant
+  // extension's ID and a web-accessible resource, we can probe for it. IDs
+  // change, so this is low-weight supporting evidence only.
+  // ---------------------------------------------------------------------------
+  function probeExtensions(env, ids, onSignal) {
+    if (!ids || !ids.length || !env.document || typeof env.document.createElement !== 'function') return;
+    ids.forEach(function (entry) {
+      var id = typeof entry === 'string' ? entry : entry.id;
+      var path = (typeof entry === 'object' && entry.resource) ? entry.resource : 'manifest.json';
+      var url = 'chrome-extension://' + id + '/' + path;
+      try {
+        var img = new env.window.Image();
+        img.onload = function () { onSignal(sig('ext-' + id, 'Known AI extension resource present', 'extension', 0.5, { id: id })); };
+        img.onerror = function () {}; // absence proves nothing
+        img.src = url;
+      } catch (e) {}
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Behavioural tracker — continuous. Human input is noisy; agents are not.
+  // Events are fed in via handleEvent() so this is testable without a DOM.
+  // ---------------------------------------------------------------------------
+  function BehavioralTracker(onChange, typingCfg) {
+    this.onChange = onChange;
+    this.active = {};             // id -> signal (sticky once set)
+    this.mouseMoves = 0;
+    this.lastKeyDownAt = 0;
+    this.lastPasteAt = 0;
+    this.keyTimes = [];           // recent printable-key timestamps
+    this.typingCfg = typingCfg || { minSamples: 8, minHumanIntervalMs: 30, maxUniformCoV: 0.12, window: 25 };
+    this.firstInteractionAt = 0;
+    this.startedAt = Date.now();
+  }
+
+  BehavioralTracker.prototype._set = function (s) {
+    if (this.active[s.id]) return;      // already recorded (sticky)
+    this.active[s.id] = s;
+    if (this.onChange) this.onChange();
+  };
+
+  BehavioralTracker.prototype.signals = function () {
+    var out = [], k;
+    for (k in this.active) if (this.active[k]) out.push(this.active[k]);
+    return out;
+  };
+
+  // `evt` is a real or mock event: { type, isTrusted, target, clientX, clientY }
+  BehavioralTracker.prototype.handleEvent = function (evt) {
+    var now = Date.now();
+    if (!this.firstInteractionAt && /click|keydown|input|pointerdown|mousedown/.test(evt.type)) {
+      this.firstInteractionAt = now;
+    }
+
+    // Untrusted events = events synthesised by page-level JS injection.
+    if (evt.isTrusted === false) {
+      this._set(sig('untrusted-event', 'Synthetic (untrusted) UI event', 'behavioral', 0.8, { type: evt.type }));
+    }
+
+    switch (evt.type) {
+      case 'mousemove':
+      case 'pointermove':
+        this.mouseMoves++;
+        break;
+
+      case 'click':
+      case 'pointerdown':
+      case 'mousedown':
+        // A click with essentially no preceding cursor movement: an agent that
+        // dispatches/teleports to coordinates rather than moving a mouse.
+        if (this.mouseMoves < 2) {
+          this._set(sig('click-no-move', 'Interaction with no cursor movement', 'behavioral', 0.5,
+            { movesBeforeClick: this.mouseMoves }));
+        }
+        break;
+
+      case 'keydown':
+        this.lastKeyDownAt = now;
+        // Printable, non-repeat, non-shortcut keys only — this is content typing.
+        if (!evt.repeat && typeof evt.key === 'string' && evt.key.length === 1 && !evt.ctrlKey && !evt.metaKey) {
+          this.keyTimes.push(now);
+          if (this.keyTimes.length > this.typingCfg.window) this.keyTimes.shift();
+          var rhythm = analyzeTypingRhythm(this.keyTimes, this.typingCfg);
+          if (rhythm.fast) this._set(sig('typing-too-fast', 'Typing faster than humanly possible', 'behavioral', 0.9, { medianMs: rhythm.median }));
+          if (rhythm.uniform) this._set(sig('typing-robotic', 'Unnaturally uniform typing rhythm', 'behavioral', 0.9, { cov: rhythm.cov }));
+        }
+        break;
+
+      case 'paste':
+        this.lastPasteAt = now;
+        if (isFormField(evt.target)) {
+          this._set(sig('paste-field', 'Pasted into an answer field', 'behavioral', 0.4));
+        }
+        break;
+
+      case 'input':
+        // Value grew by many characters with no recent keystroke AND no recent
+        // paste => set programmatically (element.value = '...'). This is the
+        // strongest single agent tell: an agent must enter answers, and does so
+        // without typing. A human paste fires a `paste` event first (0.4), so
+        // this stays a near-certain automation signal and blocks on its own.
+        var grew = typeof evt.valueDelta === 'number' ? evt.valueDelta : 0;
+        var noType = (this.lastKeyDownAt === 0 || (now - this.lastKeyDownAt) > 300);
+        var noPaste = (this.lastPasteAt === 0 || (now - this.lastPasteAt) > 500);
+        if (grew > 1 && noType && noPaste) {
+          this._set(sig('programmatic-fill', 'Field filled without typing or pasting', 'behavioral', 0.9, { grew: grew }));
+        }
+        break;
+    }
+  };
+
+  function isFormField(t) {
+    if (!t || !t.tagName) return false;
+    var tag = String(t.tagName).toLowerCase();
+    return tag === 'input' || tag === 'textarea' || t.isContentEditable === true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // SCORM bridge — find the LMS API (1.2 or 2004) and report incomplete.
+  // All calls are wrapped: a failure here must never break the course.
+  // ---------------------------------------------------------------------------
+  function ScormBridge(win) {
+    this.win = win;
+    this.version = null;        // '1.2' | '2004' | null
+    this.api = this._find(win);
+  }
+
+  ScormBridge.prototype._find = function (win) {
+    // Standard discovery: walk up parents (and opener) looking for the API.
+    var tries = 0, w = win;
+    try {
+      while (w && tries < 20) {
+        if (w.API_1484_11) { this.version = '2004'; return w.API_1484_11; }
+        if (w.API)         { this.version = '1.2';  return w.API; }
+        if (w.parent && w.parent !== w) { w = w.parent; tries++; continue; }
+        break;
+      }
+      // Try the opener chain too (some LMSs launch in a new window).
+      if (win.opener) {
+        w = win.opener; tries = 0;
+        while (w && tries < 20) {
+          if (w.API_1484_11) { this.version = '2004'; return w.API_1484_11; }
+          if (w.API)         { this.version = '1.2';  return w.API; }
+          if (w.parent && w.parent !== w) { w = w.parent; tries++; continue; }
+          break;
+        }
+      }
+    } catch (e) { /* cross-origin parent; give up quietly */ }
+    return null;
+  };
+
+  ScormBridge.prototype._set = function (el, val) {
+    try {
+      if (!this.api) return false;
+      return this.version === '2004' ? this.api.SetValue(el, val) : this.api.LMSSetValue(el, val);
+    } catch (e) { return false; }
+  };
+
+  ScormBridge.prototype._commit = function () {
+    try {
+      if (!this.api) return false;
+      return this.version === '2004' ? this.api.Commit('') : this.api.LMSCommit('');
+    } catch (e) { return false; }
+  };
+
+  ScormBridge.prototype._lastError = function () {
+    try {
+      if (!this.api) return '0';
+      return String(this.version === '2004' ? this.api.GetLastError() : this.api.LMSGetLastError());
+    } catch (e) { return '0'; }
+  };
+
+  // Reset the whole attempt back to zero and end the session, so the next
+  // launch (after the forced reload) is a clean, fresh attempt.
+  ScormBridge.prototype.resetAttempt = function (opts) {
+    if (!this.api) return false;
+    try {
+      if (this.version === '2004') {
+        this._set('cmi.completion_status', 'not attempted');
+        this._set('cmi.success_status', 'unknown');
+        this._set('cmi.score.raw', '');
+        this._set('cmi.score.scaled', '');
+        this._set('cmi.progress_measure', '');
+        this._set('cmi.location', '');       // clear bookmark
+        this._set('cmi.suspend_data', '');   // clear saved progress
+        this._set('cmi.exit', '');           // '' => normal exit, new attempt next time
+      } else {
+        // SCORM 1.2: some LMSs reject content writing 'not attempted'; fall back.
+        this._set('cmi.core.lesson_status', 'not attempted');
+        if (this._lastError() !== '0') this._set('cmi.core.lesson_status', 'incomplete');
+        this._set('cmi.core.score.raw', '');
+        this._set('cmi.core.lesson_location', '');
+        this._set('cmi.suspend_data', '');
+        this._set('cmi.core.exit', '');
+      }
+      this._commit();
+      // End the session so the LMS doesn't resume this attempt on reload.
+      try { this.version === '2004' ? this.api.Terminate('') : this.api.LMSFinish(''); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  };
+
+  ScormBridge.prototype.reportIncomplete = function (opts, note) {
+    if (!this.api) return false;
+    opts = opts || {};
+    if (opts.setIncomplete) {
+      if (this.version === '2004') {
+        this._set('cmi.completion_status', 'incomplete');
+        this._set('cmi.success_status', 'unknown');
+      } else {
+        this._set('cmi.core.lesson_status', 'incomplete');
+      }
+    }
+    if (opts.writeNote && note) {
+      if (this.version === '2004') {
+        this._set('cmi.suspend_data', note);
+      } else {
+        this._set('cmi.suspend_data', note);
+        this._set('cmi.core.lesson_status', 'incomplete');
+      }
+    }
+    this._commit();
+    return true;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Block UI — the inescapable overlay.
+  // The learner cannot close it or interact with the course behind it: it traps
+  // pointer/keyboard/scroll/focus and re-asserts itself if the course removes
+  // it. The ONLY way out is the restart button, which resets the attempt.
+  // ---------------------------------------------------------------------------
+  function showBlock(env, messages, onRestart) {
+    var doc = env.document, win = env.window;
+    if (!doc || !doc.createElement || doc.getElementById('sig-overlay')) return;
+
+    var overlay = doc.createElement('div');
+    overlay.id = 'sig-overlay';
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'top:0', 'left:0', 'right:0', 'bottom:0',
+      'width:100%', 'height:100%', 'z-index:2147483647',
+      'background:rgba(15,17,21,0.98)', 'color:#f5f5f5',
+      'display:flex', 'align-items:center', 'justify-content:center',
+      'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif',
+      'padding:24px', 'text-align:center'
+    ].join(';');
+    var card = doc.createElement('div');
+    card.style.cssText = 'max-width:520px';
+    card.innerHTML =
+      '<div style="font-size:48px;line-height:1;margin-bottom:16px">&#9940;</div>' +
+      '<h1 style="font-size:22px;margin:0 0 12px">' + esc(messages.title) + '</h1>' +
+      '<p style="font-size:15px;line-height:1.5;opacity:.9;margin:0 0 24px">' + esc(messages.body) + '</p>';
+    var btn = doc.createElement('button');
+    btn.id = 'sig-restart';
+    btn.type = 'button';
+    btn.textContent = messages.restart;
+    btn.style.cssText = 'font-size:15px;padding:10px 20px;border:0;border-radius:8px;cursor:pointer;background:#e0b341;color:#1a1a1a;font-weight:600';
+    btn.onclick = function () { if (onRestart) onRestart(); };
+    card.appendChild(btn);
+    overlay.appendChild(card);
+    (doc.body || doc.documentElement).appendChild(overlay);
+
+    try { if (doc.body) doc.body.style.overflow = 'hidden'; } catch (e) {}
+
+    // Best-effort: pause any playing media behind the overlay.
+    try {
+      var media = doc.querySelectorAll('video,audio');
+      for (var i = 0; i < media.length; i++) { try { media[i].pause(); } catch (e) {} }
+    } catch (e) {}
+
+    function inOverlay(node) { try { return overlay.contains(node); } catch (e) { return false; } }
+
+    // Swallow every interaction that isn't aimed at our overlay/button.
+    function blockEvt(e) {
+      if (inOverlay(e.target)) return;
+      try { e.stopImmediatePropagation(); } catch (_) {}
+      try { e.preventDefault(); } catch (_) {}
+    }
+    if (win && win.addEventListener) {
+      var types = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup',
+                   'keydown', 'keyup', 'keypress', 'wheel', 'touchstart', 'touchmove',
+                   'submit', 'contextmenu', 'scroll'];
+      types.forEach(function (t) {
+        try { win.addEventListener(t, blockEvt, { capture: true, passive: false }); }
+        catch (e) { try { win.addEventListener(t, blockEvt, true); } catch (_) {} }
+      });
+      // Focus trap: pull focus back to the button if it escapes the overlay.
+      try {
+        win.addEventListener('focusin', function (e) {
+          if (!inOverlay(e.target)) { try { e.stopPropagation(); btn.focus(); } catch (_) {} }
+        }, true);
+      } catch (e) {}
+    }
+
+    // Re-assert: if course JS removes the overlay, put it straight back.
+    function reassert() {
+      try { if (!doc.getElementById('sig-overlay')) (doc.body || doc.documentElement).appendChild(overlay); } catch (e) {}
+    }
+    try {
+      if (win && win.MutationObserver && doc.documentElement) {
+        new win.MutationObserver(reassert).observe(doc.documentElement, { childList: true, subtree: true });
+      }
+    } catch (e) {}
+    try { if (win && win.setInterval) win.setInterval(reassert, 500); } catch (e) {}
+
+    try { btn.focus(); } catch (e) {}
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Active human check — a "slide to verify" gate. A human drags with many
+  // trusted, jittery pointer movements over a human time span; an agent either
+  // sets the value, teleports, or dispatches synthetic events. Covers the course
+  // until passed. Agent-style completion calls onFail; a slow/partial human drag
+  // just resets so they can retry.
+  // ---------------------------------------------------------------------------
+  function showHumanCheck(env, hc, messages, onPass, onFail) {
+    var doc = env.document, win = env.window;
+    if (!doc || !doc.createElement || doc.getElementById('sig-humancheck')) return;
+
+    var overlay = doc.createElement('div');
+    overlay.id = 'sig-humancheck';
+    overlay.style.cssText = 'position:fixed;inset:0;top:0;left:0;right:0;bottom:0;width:100%;height:100%;' +
+      'z-index:2147483646;background:rgba(15,17,21,0.98);color:#f5f5f5;display:flex;align-items:center;' +
+      'justify-content:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;text-align:center';
+
+    var card = doc.createElement('div');
+    card.style.cssText = 'max-width:380px;width:100%';
+    var h = doc.createElement('h1');
+    h.textContent = (messages && messages.humanTitle) || 'Quick human check';
+    h.style.cssText = 'font-size:20px;margin:0 0 8px';
+    var p = doc.createElement('p');
+    p.textContent = (messages && messages.humanBody) || 'Slide the button all the way to the right to continue.';
+    p.style.cssText = 'font-size:14px;opacity:.85;margin:0 0 22px';
+    card.appendChild(h); card.appendChild(p);
+
+    var track = doc.createElement('div');
+    track.style.cssText = 'position:relative;height:58px;border-radius:29px;background:#374151;overflow:hidden;user-select:none;touch-action:none';
+    var fill = doc.createElement('div');
+    fill.style.cssText = 'position:absolute;left:0;top:0;bottom:0;width:0;background:#15803d;opacity:.55';
+    var label = doc.createElement('div');
+    label.textContent = 'Slide to verify  →';
+    label.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:#cbd5e1;pointer-events:none';
+    var handle = doc.createElement('div');
+    handle.style.cssText = 'position:absolute;left:0;top:0;height:58px;width:58px;border-radius:29px;background:#e0b341;' +
+      'cursor:grab;display:flex;align-items:center;justify-content:center;color:#1a1a1a;font-weight:700;font-size:20px;touch-action:none';
+    handle.textContent = '→';
+    track.appendChild(fill); track.appendChild(label); track.appendChild(handle);
+    card.appendChild(track);
+    overlay.appendChild(card);
+    (doc.body || doc.documentElement).appendChild(overlay);
+
+    var dragging = false, startX = 0, startLeft = 0, startTime = 0, moves = 0, trusted = true;
+    function W() { return track.offsetWidth || 300; }
+    function HW() { return handle.offsetWidth || 58; }
+    function maxX() { return Math.max(0, W() - HW()); }
+    function pointX(e) { return (e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX) || 0; }
+    function setLeft(x) { x = Math.max(0, Math.min(maxX(), x)); handle.style.left = x + 'px'; fill.style.width = (x + HW()) + 'px'; }
+    function curLeft() { return parseFloat(handle.style.left) || 0; }
+
+    function down(e) {
+      dragging = true; startX = pointX(e); startLeft = curLeft();
+      startTime = Date.now(); moves = 0; trusted = (e.isTrusted !== false);
+    }
+    function move(e) {
+      if (!dragging) return;
+      moves++; if (e.isTrusted === false) trusted = false;
+      setLeft(startLeft + (pointX(e) - startX));
+    }
+    function up(e) {
+      if (!dragging) return;
+      dragging = false;
+      if (e && e.isTrusted === false) trusted = false;
+      var stats = { reachedEnd: curLeft() >= maxX() - 4, moves: moves, allTrusted: trusted, durationMs: Date.now() - startTime };
+      var res = evaluateChallenge(stats, hc);
+      if (res.pass) { cleanup(); if (onPass) onPass(); }
+      else if (res.agent) { cleanup(); if (onFail) onFail(res); }
+      else { setLeft(0); label.textContent = res.reason === 'too-slow' ? 'Try again — one smooth slide  →' : 'Slide ALL the way  →'; }
+    }
+    function cleanup() {
+      try { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); } catch (e) {}
+      try { handle.removeEventListener('pointerdown', down); } catch (e) {}
+      try { win.removeEventListener('pointermove', move, true); } catch (e) {}
+      try { win.removeEventListener('pointerup', up, true); } catch (e) {}
+    }
+
+    try {
+      handle.addEventListener('pointerdown', down);
+      win.addEventListener('pointermove', move, true);
+      win.addEventListener('pointerup', up, true);
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // The guard instance
+  // ---------------------------------------------------------------------------
+  function createGuard(env, userConfig) {
+    var config = deepMerge(DEFAULTS, userConfig || {});
+    var listeners = { detect: [], warn: [], score: [] };
+    var staticSignals = [];
+    var tracker = null;
+    var scorm = null;
+    var acted = false;
+
+    function log() {
+      if (config.debug && env.window && env.window.console) {
+        try { env.window.console.log.apply(env.window.console, ['[SIG]'].concat([].slice.call(arguments))); } catch (e) {}
+      }
+    }
+
+    function emit(name, payload) {
+      (listeners[name] || []).forEach(function (cb) { try { cb(payload); } catch (e) {} });
+    }
+
+    function allSignals() {
+      var b = tracker ? tracker.signals() : [];
+      return staticSignals.concat(b);
+    }
+
+    function currentScore() {
+      // Behaviour-only suspicion is ignored during the grace window so a quick,
+      // genuine learner isn't flagged before we've seen enough.
+      var sigs = allSignals();
+      if (tracker && (Date.now() - tracker.startedAt) < config.behavioralGraceMs) {
+        // During the grace window, suppress only weak/noisy behavioural signals
+        // (e.g. click-no-move). Strong deterministic ones (synthetic events,
+        // programmatic fills) are near-certain and act immediately.
+        sigs = sigs.filter(function (s) { return s.group !== 'behavioral' || s.weight >= 0.6; });
+      }
+      return combineScore(sigs);
+    }
+
+    var badgeEl = null;
+    function updateBadge(score, signals) {
+      if (!(config.debug || config.debugBadge)) return;
+      var doc = env.document;
+      if (!doc || !doc.createElement || !(doc.body || doc.documentElement)) return;
+      try {
+        if (!badgeEl || badgeEl.isConnected === false) {
+          badgeEl = doc.createElement('div');
+          badgeEl.id = 'sig-badge';
+          badgeEl.style.cssText = 'position:fixed !important;left:8px !important;bottom:8px !important;' +
+            'z-index:2147483646 !important;display:block !important;visibility:visible !important;opacity:1 !important;' +
+            'background:rgba(15,17,21,.92);color:#fff;font:12px/1.45 ui-monospace,Menlo,monospace;' +
+            'padding:8px 10px;border-radius:8px;max-width:340px;pointer-events:none';
+          (doc.body || doc.documentElement).appendChild(badgeEl);
+        }
+        var color = score >= config.blockThreshold ? '#ef4444' : score >= config.warnThreshold ? '#f59e0b' : '#22c55e';
+        var ids = signals.map(function (s) { return s.id; }).join(', ') || 'none';
+        badgeEl.innerHTML = '<div style="color:' + color + ';font-weight:700">SIG score ' +
+          score.toFixed(2) + '</div><div style="opacity:.8">' + ids + '</div>';
+      } catch (e) {}
+    }
+
+    function evaluate() {
+      var score = currentScore();
+      emit('score', { score: score, signals: allSignals() });
+      updateBadge(score, allSignals());
+      log('score', score.toFixed(3), allSignals().map(function (s) { return s.id; }));
+      if (score >= config.blockThreshold) {
+        act(score);
+      } else if (score >= config.warnThreshold) {
+        emit('warn', { score: score, signals: allSignals() });
+      }
+    }
+
+    function act(score) {
+      if (acted) return;
+      acted = true;
+      var detail = { score: score, signals: allSignals(), mode: config.mode };
+      log('ACT', config.mode, detail);
+      emit('detect', detail);
+
+      if (config.scorm.report && scorm) {
+        var note = 'SIG:' + VERSION + ' blocked score=' + score.toFixed(2) +
+                   ' ids=' + allSignals().map(function (s) { return s.id; }).join(',');
+        try { scorm.reportIncomplete(config.scorm, config.scorm.writeNote ? note : null); } catch (e) {}
+      }
+
+      if (config.mode === 'block') {
+        showBlock(env, config.messages, function () {
+          // Reset the attempt to zero, then force a fresh launch.
+          try { if (scorm) scorm.resetAttempt(config.scorm); } catch (e) {}
+          try { env.window.location.reload(); } catch (e) {}
+        });
+      }
+    }
+
+    function runHumanCheck() {
+      try {
+        if (env.document && env.document.getElementById && env.document.getElementById('sig-humancheck')) return;
+        showHumanCheck(env, config.humanCheck, config.messages,
+          function () { log('human-check: passed'); },
+          function (res) {
+            log('human-check: failed', res);
+            // Group 'automation' so the behavioural grace window doesn't suppress it.
+            staticSignals.push(sig('human-check-failed', 'Failed active human verification', 'automation', 0.96, res));
+            evaluate();
+          });
+      } catch (e) {}
+    }
+
+    function start() {
+      // 1. Static pass.
+      if (config.groups) {
+        staticSignals = runStaticDetectors(env, config.groups);
+      } else {
+        staticSignals = runStaticDetectors(env, null);
+      }
+
+      // 2. SCORM discovery (safe if absent).
+      try { scorm = new ScormBridge(env.window); } catch (e) { scorm = null; }
+
+      // 3. Extension probes (async, optional).
+      if (config.groups.extension !== false) {
+        probeExtensions(env, config.knownExtensionIds, function (s) {
+          staticSignals.push(s); evaluate();
+        });
+      }
+
+      // 4. Behavioural monitoring.
+      if (config.groups.behavioral !== false && env.document && env.document.addEventListener) {
+        tracker = new BehavioralTracker(evaluate, config.typing);
+        wireDomEvents(env.document, tracker);
+      } else if (config.groups.behavioral !== false) {
+        tracker = new BehavioralTracker(evaluate, config.typing); // headless/test: feed manually
+      }
+
+      // 5. First evaluation (static signals can block immediately).
+      evaluate();
+
+      // Keep the debug badge visible/current even if the course rebuilds the DOM
+      // or no events fire.
+      if (config.debug || config.debugBadge) {
+        try {
+          if (env.window && env.window.console) {
+            env.window.console.log('%c● SCORM Integrity Guard v' + VERSION + ' running',
+              'background:#111;color:#4ade80;padding:3px 8px;border-radius:4px;font-weight:bold');
+          }
+        } catch (e) {}
+        function reassertBadge() {
+          try { if (badgeEl && badgeEl.isConnected === false && env.document) (env.document.body || env.document.documentElement).appendChild(badgeEl); } catch (e) {}
+        }
+        if (env.window && env.window.setInterval) {
+          try { env.window.setInterval(function () { updateBadge(currentScore(), allSignals()); }, 1000); } catch (e) {}
+        }
+        if (env.window && env.window.MutationObserver && env.document && env.document.documentElement) {
+          try { new env.window.MutationObserver(reassertBadge).observe(env.document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+        }
+      }
+
+      // 6. Active human check (opt-in).
+      if (config.humanCheck && config.humanCheck.enabled && !acted) {
+        if (config.humanCheck.onStart) runHumanCheck();
+        if (config.humanCheck.periodicMs > 0 && env.window && env.window.setInterval) {
+          try { env.window.setInterval(runHumanCheck, config.humanCheck.periodicMs); } catch (e) {}
+        }
+      }
+      return instance;
+    }
+
+    var instance = {
+      version: VERSION,
+      start: start,
+      getScore: currentScore,
+      getSignals: allSignals,
+      getConfig: function () { return config; },
+      getScormInfo: function () { return scorm ? { found: !!scorm.api, version: scorm.version } : null; },
+      on: function (name, cb) { if (listeners[name]) listeners[name].push(cb); return instance; },
+      // test / manual hooks:
+      _tracker: function () { return tracker; },
+      _evaluate: evaluate,
+      _pushSignal: function (s) { staticSignals.push(s); evaluate(); }
+    };
+
+    if (config.autostart) start();
+    return instance;
+  }
+
+  function wireDomEvents(doc, tracker) {
+    var types = ['mousemove', 'pointermove', 'click', 'pointerdown', 'mousedown', 'keydown', 'paste'];
+    types.forEach(function (t) {
+      doc.addEventListener(t, function (e) { tracker.handleEvent(e); }, true);
+    });
+    // `input` needs a value delta we compute from the previous value.
+    var prev = new WeakMap ? new WeakMap() : null;
+    doc.addEventListener('input', function (e) {
+      var tgt = e.target, cur = (tgt && typeof tgt.value === 'string') ? tgt.value.length : 0, before = 0;
+      if (prev) { before = prev.get(tgt) || 0; prev.set(tgt, cur); }
+      tracker.handleEvent({ type: 'input', isTrusted: e.isTrusted, target: tgt, valueDelta: cur - before });
+    }, true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exports / autostart
+  // ---------------------------------------------------------------------------
+  var lib = {
+    version: VERSION,
+    DEFAULTS: DEFAULTS,
+    createGuard: createGuard,
+    combineScore: combineScore,
+    evaluateChallenge: evaluateChallenge,
+    analyzeTypingRhythm: analyzeTypingRhythm,
+    runStaticDetectors: runStaticDetectors,
+    BehavioralTracker: BehavioralTracker,
+    ScormBridge: ScormBridge,
+    _detectors: STATIC_DETECTORS
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = lib;
+  }
+
+  if (typeof window !== 'undefined') {
+    var cfg = window.__SCORM_GUARD_CONFIG || {};
+    window.SIGLib = lib;
+    if (cfg.autostart !== false) {
+      window.SIG = createGuard({ window: window, navigator: window.navigator, document: window.document }, cfg);
+    }
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<!-- bundled zip library -->
+<script>!function(f){typeof module!='undefined'&&typeof exports=='object'?module.exports=f():typeof define!='undefined'&&define.amd?define(f):(typeof self!='undefined'?self:this).fflate=f()}(function(){var _e={};"use strict";var t=(typeof module!='undefined'&&typeof exports=='object'?function(_f){"use strict";var e,t=";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";try{e=require("worker_threads").Worker}catch(e){}exports.default=e?function(r,n,o,a,s){var u=!1,i=new e(r+t,{eval:!0}).on("error",(function(e){return s(e,null)})).on("message",(function(e){return s(null,e)})).on("exit",(function(e){e&&!u&&s(Error("exited with code "+e),null)}));return i.postMessage(o,a),i.terminate=function(){return u=!0,e.prototype.terminate.call(i)},i}:function(e,t,r,n,o){setImmediate((function(){return o(Error("async operations unsupported - update to Node 12+ (or Node 10-11 with the --experimental-worker CLI flag)"),null)}));var a=function(){};return{terminate:a,postMessage:a}};return _f}:function(_f){"use strict";var e={};_f.default=function(r,t,s,a,n){var o=new Worker(e[t]||(e[t]=URL.createObjectURL(new Blob([r+';addEventListener("error",function(e){e=e.error;postMessage({$e$:[e.message,e.code,e.stack]})})'],{type:"text/javascript"}))));return o.onmessage=function(e){var r=e.data,t=r.$e$;if(t){var s=Error(t[0]);s.code=t[1],s.stack=t[2],n(s,null)}else n(null,r)},o.postMessage(s,a),o};return _f})({}),n=Uint8Array,r=Uint16Array,e=Int32Array,i=new n([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),o=new n([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),s=new n([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),a=function(t,n){for(var i=new r(31),o=0;o<31;++o)i[o]=n+=1<<t[o-1];var s=new e(i[30]);for(o=1;o<30;++o)for(var a=i[o];a<i[o+1];++a)s[a]=a-i[o]<<5|o;return{b:i,r:s}},u=a(i,2),h=u.b,f=u.r;h[28]=258,f[258]=28;for(var l=a(o,0),c=l.b,p=l.r,v=new r(32768),d=0;d<32768;++d){var g=(43690&d)>>1|(21845&d)<<1;v[d]=((65280&(g=(61680&(g=(52428&g)>>2|(13107&g)<<2))>>4|(3855&g)<<4))>>8|(255&g)<<8)>>1}var y=function(t,n,e){for(var i=t.length,o=0,s=new r(n);o<i;++o)t[o]&&++s[t[o]-1];var a,u=new r(n);for(o=1;o<n;++o)u[o]=u[o-1]+s[o-1]<<1;if(e){a=new r(1<<n);var h=15-n;for(o=0;o<i;++o)if(t[o])for(var f=o<<4|t[o],l=n-t[o],c=u[t[o]-1]++<<l,p=c|(1<<l)-1;c<=p;++c)a[v[c]>>h]=f}else for(a=new r(i),o=0;o<i;++o)t[o]&&(a[o]=v[u[t[o]-1]++]>>15-t[o]);return a},m=new n(288);for(d=0;d<144;++d)m[d]=8;for(d=144;d<256;++d)m[d]=9;for(d=256;d<280;++d)m[d]=7;for(d=280;d<288;++d)m[d]=8;var b=new n(32);for(d=0;d<32;++d)b[d]=5;var w=y(m,9,0),x=y(m,9,1),z=y(b,5,0),k=y(b,5,1),M=function(t){for(var n=t[0],r=1;r<t.length;++r)t[r]>n&&(n=t[r]);return n},S=function(t,n,r){var e=n/8|0;return(t[e]|t[e+1]<<8)>>(7&n)&r},A=function(t,n){var r=n/8|0;return(t[r]|t[r+1]<<8|t[r+2]<<16)>>(7&n)},T=function(t){return(t+7)/8|0},D=function(t,r,e){return(null==r||r<0)&&(r=0),(null==e||e>t.length)&&(e=t.length),new n(t.subarray(r,e))};_e.FlateErrorCode={UnexpectedEOF:0,InvalidBlockType:1,InvalidLengthLiteral:2,InvalidDistance:3,StreamFinished:4,NoStreamHandler:5,InvalidHeader:6,NoCallback:7,InvalidUTF8:8,ExtraFieldTooLong:9,InvalidDate:10,FilenameTooLong:11,StreamFinishing:12,InvalidZipData:13,UnknownCompressionMethod:14};var C=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],I=function(t,n,r){var e=Error(n||C[t]);if(e.code=t,Error.captureStackTrace&&Error.captureStackTrace(e,I),!r)throw e;return e},U=function(t,r,e,a){var u=t.length,f=a?a.length:0;if(!u||r.f&&!r.l)return e||new n(0);var l=!e,p=l||2!=r.i,v=r.i;l&&(e=new n(3*u));var d=function(t){var r=e.length;if(t>r){var i=new n(Math.max(2*r,t));i.set(e),e=i}},g=r.f||0,m=r.p||0,b=r.b||0,w=r.l,z=r.d,C=r.m,U=r.n,F=8*u;do{if(!w){g=S(t,m,1);var E=S(t,m+1,3);if(m+=3,!E){var Z=t[(J=T(m)+4)-4]|t[J-3]<<8,q=J+Z;if(q>u){v&&I(0);break}p&&d(b+Z),e.set(t.subarray(J,q),b),r.b=b+=Z,r.p=m=8*q,r.f=g;continue}if(1==E)w=x,z=k,C=9,U=5;else if(2==E){var O=S(t,m,31)+257,G=S(t,m+10,15)+4,L=O+S(t,m+5,31)+1;m+=14;for(var H=new n(L),j=new n(19),N=0;N<G;++N)j[s[N]]=S(t,m+3*N,7);m+=3*G;var P=M(j),B=(1<<P)-1,Y=y(j,P,1);for(N=0;N<L;){var J,K=Y[S(t,m,B)];if(m+=15&K,(J=K>>4)<16)H[N++]=J;else{var Q=0,R=0;for(16==J?(R=3+S(t,m,3),m+=2,Q=H[N-1]):17==J?(R=3+S(t,m,7),m+=3):18==J&&(R=11+S(t,m,127),m+=7);R--;)H[N++]=Q}}var V=H.subarray(0,O),W=H.subarray(O);C=M(V),U=M(W),w=y(V,C,1),z=y(W,U,1)}else I(1);if(m>F){v&&I(0);break}}p&&d(b+131072);for(var X=(1<<C)-1,$=(1<<U)-1,_=m;;_=m){var tt=(Q=w[A(t,m)&X])>>4;if((m+=15&Q)>F){v&&I(0);break}if(Q||I(2),tt<256)e[b++]=tt;else{if(256==tt){_=m,w=null;break}var nt=tt-254;tt>264&&(nt=S(t,m,(1<<(it=i[N=tt-257]))-1)+h[N],m+=it);var rt=z[A(t,m)&$],et=rt>>4;if(rt||I(3),m+=15&rt,W=c[et],et>3){var it=o[et];W+=A(t,m)&(1<<it)-1,m+=it}if(m>F){v&&I(0);break}p&&d(b+131072);var ot=b+nt;if(b<W){var st=f-W,at=Math.min(W,ot);for(st+b<0&&I(3);b<at;++b)e[b]=a[st+b]}for(;b<ot;++b)e[b]=e[b-W]}}r.l=w,r.p=_,r.b=b,r.f=g,w&&(g=1,r.m=C,r.d=z,r.n=U)}while(!g);return b!=e.length&&l?D(e,0,b):e.subarray(0,b)},F=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8},E=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8,t[e+2]|=r>>16},Z=function(t,e){for(var i=[],o=0;o<t.length;++o)t[o]&&i.push({s:o,f:t[o]});var s=i.length,a=i.slice();if(!s)return{t:N,l:0};if(1==s){var u=new n(i[0].s+1);return u[i[0].s]=1,{t:u,l:1}}i.sort((function(t,n){return t.f-n.f})),i.push({s:-1,f:25001});var h=i[0],f=i[1],l=0,c=1,p=2;for(i[0]={s:-1,f:h.f+f.f,l:h,r:f};c!=s-1;)h=i[i[l].f<i[p].f?l++:p++],f=i[l!=c&&i[l].f<i[p].f?l++:p++],i[c++]={s:-1,f:h.f+f.f,l:h,r:f};var v=a[0].s;for(o=1;o<s;++o)a[o].s>v&&(v=a[o].s);var d=new r(v+1),g=q(i[c-1],d,0);if(g>e){o=0;var y=0,m=g-e,b=1<<m;for(a.sort((function(t,n){return d[n.s]-d[t.s]||t.f-n.f}));o<s;++o){var w=a[o].s;if(!(d[w]>e))break;y+=b-(1<<g-d[w]),d[w]=e}for(y>>=m;y>0;){var x=a[o].s;d[x]<e?y-=1<<e-d[x]++-1:++o}for(;o>=0&&y;--o){var z=a[o].s;d[z]==e&&(--d[z],++y)}g=e}return{t:new n(d),l:g}},q=function(t,n,r){return-1==t.s?Math.max(q(t.l,n,r+1),q(t.r,n,r+1)):n[t.s]=r},O=function(t){for(var n=t.length;n&&!t[--n];);for(var e=new r(++n),i=0,o=t[0],s=1,a=function(t){e[i++]=t},u=1;u<=n;++u)if(t[u]==o&&u!=n)++s;else{if(!o&&s>2){for(;s>138;s-=138)a(32754);s>2&&(a(s>10?s-11<<5|28690:s-3<<5|12305),s=0)}else if(s>3){for(a(o),--s;s>6;s-=6)a(8304);s>2&&(a(s-3<<5|8208),s=0)}for(;s--;)a(o);s=1,o=t[u]}return{c:e.subarray(0,i),n:n}},G=function(t,n){for(var r=0,e=0;e<n.length;++e)r+=t[e]*n[e];return r},L=function(t,n,r){var e=r.length,i=T(n+2);t[i]=255&e,t[i+1]=e>>8,t[i+2]=255^t[i],t[i+3]=255^t[i+1];for(var o=0;o<e;++o)t[i+o+4]=r[o];return 8*(i+4+e)},H=function(t,n,e,a,u,h,f,l,c,p,v){F(n,v++,e),++u[256];for(var d=Z(u,15),g=d.t,x=d.l,k=Z(h,15),M=k.t,S=k.l,A=O(g),T=A.c,D=A.n,C=O(M),I=C.c,U=C.n,q=new r(19),H=0;H<T.length;++H)++q[31&T[H]];for(H=0;H<I.length;++H)++q[31&I[H]];for(var j=Z(q,7),N=j.t,P=j.l,B=19;B>4&&!N[s[B-1]];--B);var Y,J,K,Q,R=p+5<<3,V=G(u,m)+G(h,b)+f,W=G(u,g)+G(h,M)+f+14+3*B+G(q,N)+2*q[16]+3*q[17]+7*q[18];if(c>=0&&R<=V&&R<=W)return L(n,v,t.subarray(c,c+p));if(F(n,v,1+(W<V)),v+=2,W<V){Y=y(g,x,0),J=g,K=y(M,S,0),Q=M;var X=y(N,P,0);for(F(n,v,D-257),F(n,v+5,U-1),F(n,v+10,B-4),v+=14,H=0;H<B;++H)F(n,v+3*H,N[s[H]]);v+=3*B;for(var $=[T,I],_=0;_<2;++_){var tt=$[_];for(H=0;H<tt.length;++H)F(n,v,X[rt=31&tt[H]]),v+=N[rt],rt>15&&(F(n,v,tt[H]>>5&127),v+=tt[H]>>12)}}else Y=w,J=m,K=z,Q=b;for(H=0;H<l;++H){var nt=a[H];if(nt>255){var rt;E(n,v,Y[257+(rt=nt>>18&31)]),v+=J[rt+257],rt>7&&(F(n,v,nt>>23&31),v+=i[rt]);var et=31&nt;E(n,v,K[et]),v+=Q[et],et>3&&(E(n,v,nt>>5&8191),v+=o[et])}else E(n,v,Y[nt]),v+=J[nt]}return E(n,v,Y[256]),v+J[256]},j=new e([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),N=new n(0),P=function(t,s,a,u,h,l){var c=l.z||t.length,v=new n(u+c+5*(1+Math.ceil(c/7e3))+h),d=v.subarray(u,v.length-h),g=l.l,y=7&(l.r||0);if(s){y&&(d[0]=l.r>>3);for(var m=j[s-1],b=m>>13,w=8191&m,x=(1<<a)-1,z=l.p||new r(32768),k=l.h||new r(x+1),M=Math.ceil(a/3),S=2*M,A=function(n){return(t[n]^t[n+1]<<M^t[n+2]<<S)&x},C=new e(25e3),I=new r(288),U=new r(32),F=0,E=0,Z=l.i||0,q=0,O=l.w||0,G=0;Z+2<c;++Z){var N=A(Z),P=32767&Z,B=k[N];if(z[P]=B,k[N]=P,O<=Z){var Y=c-Z;if((F>7e3||q>24576)&&(Y>423||!g)){y=H(t,d,0,C,I,U,E,q,G,Z-G,y),q=F=E=0,G=Z;for(var J=0;J<286;++J)I[J]=0;for(J=0;J<30;++J)U[J]=0}var K=2,Q=0,R=w,V=P-B&32767;if(Y>2&&N==A(Z-V))for(var W=Math.min(b,Y)-1,X=Math.min(32767,Z),$=Math.min(258,Y);V<=X&&--R&&P!=B;){if(t[Z+K]==t[Z+K-V]){for(var _=0;_<$&&t[Z+_]==t[Z+_-V];++_);if(_>K){if(K=_,Q=V,_>W)break;var tt=Math.min(V,_-2),nt=0;for(J=0;J<tt;++J){var rt=Z-V+J&32767,et=rt-z[rt]&32767;et>nt&&(nt=et,B=rt)}}}V+=(P=B)-(B=z[P])&32767}if(Q){C[q++]=268435456|f[K]<<18|p[Q];var it=31&f[K],ot=31&p[Q];E+=i[it]+o[ot],++I[257+it],++U[ot],O=Z+K,++F}else C[q++]=t[Z],++I[t[Z]]}}for(Z=Math.max(Z,O);Z<c;++Z)C[q++]=t[Z],++I[t[Z]];y=H(t,d,g,C,I,U,E,q,G,Z-G,y),g||(l.r=7&y|d[y/8|0]<<3,y-=7,l.h=k,l.p=z,l.i=Z,l.w=O)}else{for(Z=l.w||0;Z<c+g;Z+=65535){var st=Z+65535;st>=c&&(d[y/8|0]=g,st=c),y=L(d,y+1,t.subarray(Z,st))}l.i=c}return D(v,0,u+T(y)+h)},B=function(){for(var t=new Int32Array(256),n=0;n<256;++n){for(var r=n,e=9;--e;)r=(1&r&&-306674912)^r>>>1;t[n]=r}return t}(),Y=function(){var t=-1;return{p:function(n){for(var r=t,e=0;e<n.length;++e)r=B[255&r^n[e]]^r>>>8;t=r},d:function(){return~t}}},J=function(){var t=1,n=0;return{p:function(r){for(var e=t,i=n,o=0|r.length,s=0;s!=o;){for(var a=Math.min(s+2655,o);s<a;++s)i+=e+=r[s];e=(65535&e)+15*(e>>16),i=(65535&i)+15*(i>>16)}t=e,n=i},d:function(){return(255&(t%=65521))<<24|(65280&t)<<8|(255&(n%=65521))<<8|n>>8}}},K=function(t,r,e,i,o){if(!o&&(o={l:1},r.dictionary)){var s=r.dictionary.subarray(-32768),a=new n(s.length+t.length);a.set(s),a.set(t,s.length),t=a,o.w=s.length}return P(t,null==r.level?6:r.level,null==r.mem?o.l?Math.ceil(1.5*Math.max(8,Math.min(13,Math.log(t.length)))):20:12+r.mem,e,i,o)},Q=function(t,n){var r={};for(var e in t)r[e]=t[e];for(var e in n)r[e]=n[e];return r},R=function(t,n,r){for(var e=t(),i=""+t,o=i.slice(i.indexOf("[")+1,i.lastIndexOf("]")).replace(/\s+/g,"").split(","),s=0;s<e.length;++s){var a=e[s],u=o[s];if("function"==typeof a){n+=";"+u+"=";var h=""+a;if(a.prototype)if(-1!=h.indexOf("[native code]")){var f=h.indexOf(" ",8)+1;n+=h.slice(f,h.indexOf("(",f))}else for(var l in n+=h,a.prototype)n+=";"+u+".prototype."+l+"="+a.prototype[l];else n+=h}else r[u]=a}return n},V=[],W=function(t){var n=[];for(var r in t)t[r].buffer&&n.push((t[r]=new t[r].constructor(t[r])).buffer);return n},X=function(n,r,e,i){if(!V[e]){for(var o="",s={},a=n.length-1,u=0;u<a;++u)o=R(n[u],o,s);V[e]={c:R(n[a],o,s),e:s}}var h=Q({},V[e].e);return(0,t.default)(V[e].c+";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];onmessage="+r+"}",e,h,W(h),i)},$=function(){return[n,r,e,i,o,s,h,c,x,k,v,C,y,M,S,A,T,D,I,U,Tt,it,ot]},_=function(){return[n,r,e,i,o,s,f,p,w,m,z,b,v,j,N,y,F,E,Z,q,O,G,L,H,T,D,P,K,kt,it]},tt=function(){return[pt,gt,ct,Y,B]},nt=function(){return[vt,dt]},rt=function(){return[yt,ct,J]},et=function(){return[mt]},it=function(t){return postMessage(t,[t.buffer])},ot=function(t){return t&&{out:t.size&&new n(t.size),dictionary:t.dictionary}},st=function(t,n,r,e,i,o){var s=X(r,e,i,(function(t,n){s.terminate(),o(t,n)}));return s.postMessage([t,n],n.consume?[t.buffer]:[]),function(){s.terminate()}},at=function(t){return t.ondata=function(t,n){return postMessage([t,n],[t.buffer])},function(n){n.data.length?(t.push(n.data[0],n.data[1]),postMessage([n.data[0].length])):t.flush()}},ut=function(t,n,r,e,i,o,s){var a,u=X(t,e,i,(function(t,r){t?(u.terminate(),n.ondata.call(n,t)):Array.isArray(r)?1==r.length?(n.queuedSize-=r[0],n.ondrain&&n.ondrain(r[0])):(r[1]&&u.terminate(),n.ondata.call(n,t,r[0],r[1])):s(r)}));u.postMessage(r),n.queuedSize=0,n.push=function(t,r){n.ondata||I(5),a&&n.ondata(I(4,0,1),null,!!r),n.queuedSize+=t.length,u.postMessage([t,a=r],[t.buffer])},n.terminate=function(){u.terminate()},o&&(n.flush=function(){u.postMessage([])})},ht=function(t,n){return t[n]|t[n+1]<<8},ft=function(t,n){return(t[n]|t[n+1]<<8|t[n+2]<<16|t[n+3]<<24)>>>0},lt=function(t,n){return ft(t,n)+4294967296*ft(t,n+4)},ct=function(t,n,r){for(;r;++n)t[n]=r,r>>>=8},pt=function(t,n){var r=n.filename;if(t[0]=31,t[1]=139,t[2]=8,t[8]=n.level<2?4:9==n.level?2:0,t[9]=3,0!=n.mtime&&ct(t,4,Math.floor(new Date(n.mtime||Date.now())/1e3)),r){t[3]=8;for(var e=0;e<=r.length;++e)t[e+10]=r.charCodeAt(e)}},vt=function(t){31==t[0]&&139==t[1]&&8==t[2]||I(6,"invalid gzip data");var n=t[3],r=10;4&n&&(r+=2+(t[10]|t[11]<<8));for(var e=(n>>3&1)+(n>>4&1);e>0;e-=!t[r++]);return r+(2&n)},dt=function(t){var n=t.length;return(t[n-4]|t[n-3]<<8|t[n-2]<<16|t[n-1]<<24)>>>0},gt=function(t){return 10+(t.filename?t.filename.length+1:0)},yt=function(t,n){var r=n.level,e=0==r?0:r<6?1:9==r?3:2;if(t[0]=120,t[1]=e<<6|(n.dictionary&&32),t[1]|=31-(t[0]<<8|t[1])%31,n.dictionary){var i=J();i.p(n.dictionary),ct(t,2,i.d())}},mt=function(t,n){return(8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31)&&I(6,"invalid zlib data"),(t[1]>>5&1)==+!n&&I(6,"invalid zlib data: "+(32&t[1]?"need":"unexpected")+" dictionary"),2+(t[1]>>3&4)};function bt(t,n){return"function"==typeof t&&(n=t,t={}),this.ondata=n,t}var wt=function(){function t(t,r){if("function"==typeof t&&(r=t,t={}),this.ondata=r,this.o=t||{},this.s={l:0,i:32768,w:32768,z:32768},this.b=new n(98304),this.o.dictionary){var e=this.o.dictionary.subarray(-32768);this.b.set(e,32768-e.length),this.s.i=32768-e.length}}return t.prototype.p=function(t,n){this.ondata(K(t,this.o,0,0,this.s),n)},t.prototype.push=function(t,r){this.ondata||I(5),this.s.l&&I(4);var e=t.length+this.s.z;if(e>this.b.length){if(e>2*this.b.length-32768){var i=new n(-32768&e);i.set(this.b.subarray(0,this.s.z)),this.b=i}var o=this.b.length-this.s.z;this.b.set(t.subarray(0,o),this.s.z),this.s.z=this.b.length,this.p(this.b,!1),this.b.set(this.b.subarray(-32768)),this.b.set(t.subarray(o),32768),this.s.z=t.length-o+32768,this.s.i=32766,this.s.w=32768}else this.b.set(t,this.s.z),this.s.z+=t.length;this.s.l=1&r,(this.s.z>this.s.w+8191||r)&&(this.p(this.b,r||!1),this.s.w=this.s.i,this.s.i-=2)},t.prototype.flush=function(){this.ondata||I(5),this.s.l&&I(4),this.p(this.b,!1),this.s.w=this.s.i,this.s.i-=2},t}();_e.Deflate=wt;var xt=function(){return function(t,n){ut([_,function(){return[at,wt]}],this,bt.call(this,t,n),(function(t){var n=new wt(t.data);onmessage=at(n)}),6,1)}}();function zt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_],(function(t){return it(kt(t.data[0],t.data[1]))}),0,r)}function kt(t,n){return K(t,n||{},0,0)}_e.AsyncDeflate=xt,_e.deflate=zt,_e.deflateSync=kt;var Mt=function(){function t(t,r){"function"==typeof t&&(r=t,t={}),this.ondata=r;var e=t&&t.dictionary&&t.dictionary.subarray(-32768);this.s={i:0,b:e?e.length:0},this.o=new n(32768),this.p=new n(0),e&&this.o.set(e)}return t.prototype.e=function(t){if(this.ondata||I(5),this.d&&I(4),this.p.length){if(t.length){var r=new n(this.p.length+t.length);r.set(this.p),r.set(t,this.p.length),this.p=r}}else this.p=t},t.prototype.c=function(t){this.s.i=+(this.d=t||!1);var n=this.s.b,r=U(this.p,this.s,this.o);this.ondata(D(r,n,this.s.b),this.d),this.o=D(r,this.s.b-32768),this.s.b=this.o.length,this.p=D(this.p,this.s.p/8|0),this.s.p&=7},t.prototype.push=function(t,n){this.e(t),this.c(n)},t}();_e.Inflate=Mt;var St=function(){return function(t,n){ut([$,function(){return[at,Mt]}],this,bt.call(this,t,n),(function(t){var n=new Mt(t.data);onmessage=at(n)}),7,0)}}();function At(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$],(function(t){return it(Tt(t.data[0],ot(t.data[1])))}),1,r)}function Tt(t,n){return U(t,{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncInflate=St,_e.inflate=At,_e.inflateSync=Tt;var Dt=function(){function t(t,n){this.c=Y(),this.l=0,this.v=1,wt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),this.l+=t.length,wt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=K(t,this.o,this.v&&gt(this.o),n&&8,this.s);this.v&&(pt(r,this.o),this.v=0),n&&(ct(r,r.length-8,this.c.d()),ct(r,r.length-4,this.l)),this.ondata(r,n)},t.prototype.flush=function(){wt.prototype.flush.call(this)},t}();_e.Gzip=Dt,_e.Compress=Dt;var Ct=function(){return function(t,n){ut([_,tt,function(){return[at,wt,Dt]}],this,bt.call(this,t,n),(function(t){var n=new Dt(t.data);onmessage=at(n)}),8,1)}}();function It(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_,tt,function(){return[Ut]}],(function(t){return it(Ut(t.data[0],t.data[1]))}),2,r)}function Ut(t,n){n||(n={});var r=Y(),e=t.length;r.p(t);var i=K(t,n,gt(n),8),o=i.length;return pt(i,n),ct(i,o-8,r.d()),ct(i,o-4,e),i}_e.AsyncGzip=Ct,_e.AsyncCompress=Ct,_e.gzip=It,_e.compress=It,_e.gzipSync=Ut,_e.compressSync=Ut;var Ft=function(){function t(t,n){this.v=1,this.r=0,Mt.call(this,t,n)}return t.prototype.push=function(t,r){if(Mt.prototype.e.call(this,t),this.r+=t.length,this.v){var e=this.p.subarray(this.v-1),i=e.length>3?vt(e):4;if(i>e.length){if(!r)return}else this.v>1&&this.onmember&&this.onmember(this.r-e.length);this.p=e.subarray(i),this.v=0}Mt.prototype.c.call(this,r),!this.s.f||this.s.l||r||(this.v=T(this.s.p)+9,this.s={i:0},this.o=new n(0),this.push(new n(0),r))},t}();_e.Gunzip=Ft;var Et=function(){return function(t,n){var r=this;ut([$,nt,function(){return[at,Mt,Ft]}],this,bt.call(this,t,n),(function(t){var n=new Ft(t.data);n.onmember=function(t){return postMessage(t)},onmessage=at(n)}),9,0,(function(t){return r.onmember&&r.onmember(t)}))}}();function Zt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$,nt,function(){return[qt]}],(function(t){return it(qt(t.data[0],t.data[1]))}),3,r)}function qt(t,r){var e=vt(t);return e+8>t.length&&I(6,"invalid gzip data"),U(t.subarray(e,-8),{i:2},r&&r.out||new n(dt(t)),r&&r.dictionary)}_e.AsyncGunzip=Et,_e.gunzip=Zt,_e.gunzipSync=qt;var Ot=function(){function t(t,n){this.c=J(),this.v=1,wt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),wt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=K(t,this.o,this.v&&(this.o.dictionary?6:2),n&&4,this.s);this.v&&(yt(r,this.o),this.v=0),n&&ct(r,r.length-4,this.c.d()),this.ondata(r,n)},t.prototype.flush=function(){wt.prototype.flush.call(this)},t}();_e.Zlib=Ot;var Gt=function(){return function(t,n){ut([_,rt,function(){return[at,wt,Ot]}],this,bt.call(this,t,n),(function(t){var n=new Ot(t.data);onmessage=at(n)}),10,1)}}();function Lt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_,rt,function(){return[Ht]}],(function(t){return it(Ht(t.data[0],t.data[1]))}),4,r)}function Ht(t,n){n||(n={});var r=J();r.p(t);var e=K(t,n,n.dictionary?6:2,4);return yt(e,n),ct(e,e.length-4,r.d()),e}_e.AsyncZlib=Gt,_e.zlib=Lt,_e.zlibSync=Ht;var jt=function(){function t(t,n){Mt.call(this,t,n),this.v=t&&t.dictionary?2:1}return t.prototype.push=function(t,n){if(Mt.prototype.e.call(this,t),this.v){if(this.p.length<6&&!n)return;this.p=this.p.subarray(mt(this.p,this.v-1)),this.v=0}n&&(this.p.length<4&&I(6,"invalid zlib data"),this.p=this.p.subarray(0,-4)),Mt.prototype.c.call(this,n)},t}();_e.Unzlib=jt;var Nt=function(){return function(t,n){ut([$,et,function(){return[at,Mt,jt]}],this,bt.call(this,t,n),(function(t){var n=new jt(t.data);onmessage=at(n)}),11,0)}}();function Pt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$,et,function(){return[Bt]}],(function(t){return it(Bt(t.data[0],ot(t.data[1])))}),5,r)}function Bt(t,n){return U(t.subarray(mt(t,n&&n.dictionary),-4),{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncUnzlib=Nt,_e.unzlib=Pt,_e.unzlibSync=Bt;var Yt=function(){function t(t,n){this.o=bt.call(this,t,n)||{},this.G=Ft,this.I=Mt,this.Z=jt}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r){t.ondata(n,r)}},t.prototype.push=function(t,r){if(this.ondata||I(5),this.s)this.s.push(t,r);else{if(this.p&&this.p.length){var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length)}else this.p=t;this.p.length>2&&(this.s=31==this.p[0]&&139==this.p[1]&&8==this.p[2]?new this.G(this.o):8!=(15&this.p[0])||this.p[0]>>4>7||(this.p[0]<<8|this.p[1])%31?new this.I(this.o):new this.Z(this.o),this.i(),this.s.push(this.p,r),this.p=null)}},t}();_e.Decompress=Yt;var Jt=function(){function t(t,n){Yt.call(this,t,n),this.queuedSize=0,this.G=Et,this.I=St,this.Z=Nt}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r,e){t.ondata(n,r,e)},this.s.ondrain=function(n){t.queuedSize-=n,t.ondrain&&t.ondrain(n)}},t.prototype.push=function(t,n){this.queuedSize+=t.length,Yt.prototype.push.call(this,t,n)},t}();function Kt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),31==t[0]&&139==t[1]&&8==t[2]?Zt(t,n,r):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?At(t,n,r):Pt(t,n,r)}function Qt(t,n){return 31==t[0]&&139==t[1]&&8==t[2]?qt(t,n):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?Tt(t,n):Bt(t,n)}_e.AsyncDecompress=Jt,_e.decompress=Kt,_e.decompressSync=Qt;var Rt=function(t,r,e,i){for(var o in t){var s=t[o],a=r+o,u=i;Array.isArray(s)&&(u=Q(i,s[1]),s=s[0]),s instanceof n?e[a]=[s,u]:(e[a+="/"]=[new n(0),u],Rt(s,a,e,i))}},Vt="undefined"!=typeof TextEncoder&&new TextEncoder,Wt="undefined"!=typeof TextDecoder&&new TextDecoder,Xt=0;try{Wt.decode(N,{stream:!0}),Xt=1}catch(t){}var $t=function(t){for(var n="",r=0;;){var e=t[r++],i=(e>127)+(e>223)+(e>239);if(r+i>t.length)return{s:n,r:D(t,r-1)};i?3==i?(e=((15&e)<<18|(63&t[r++])<<12|(63&t[r++])<<6|63&t[r++])-65536,n+=String.fromCharCode(55296|e>>10,56320|1023&e)):n+=String.fromCharCode(1&i?(31&e)<<6|63&t[r++]:(15&e)<<12|(63&t[r++])<<6|63&t[r++]):n+=String.fromCharCode(e)}},_t=function(){function t(t){this.ondata=t,Xt?this.t=new TextDecoder:this.p=N}return t.prototype.push=function(t,r){if(this.ondata||I(5),r=!!r,this.t)return this.ondata(this.t.decode(t,{stream:!0}),r),void(r&&(this.t.decode().length&&I(8),this.t=null));this.p||I(4);var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length);var i=$t(e),o=i.s,s=i.r;r?(s.length&&I(8),this.p=null):this.p=s,this.ondata(o,r)},t}();_e.DecodeUTF8=_t;var tn=function(){function t(t){this.ondata=t}return t.prototype.push=function(t,n){this.ondata||I(5),this.d&&I(4),this.ondata(nn(t),this.d=n||!1)},t}();function nn(t,r){if(r){for(var e=new n(t.length),i=0;i<t.length;++i)e[i]=t.charCodeAt(i);return e}if(Vt)return Vt.encode(t);var o=t.length,s=new n(t.length+(t.length>>1)),a=0,u=function(t){s[a++]=t};for(i=0;i<o;++i){if(a+5>s.length){var h=new n(a+8+(o-i<<1));h.set(s),s=h}var f=t.charCodeAt(i);f<128||r?u(f):f<2048?(u(192|f>>6),u(128|63&f)):f>55295&&f<57344?(u(240|(f=65536+(1047552&f)|1023&t.charCodeAt(++i))>>18),u(128|f>>12&63),u(128|f>>6&63),u(128|63&f)):(u(224|f>>12),u(128|f>>6&63),u(128|63&f))}return D(s,0,a)}function rn(t,n){if(n){for(var r="",e=0;e<t.length;e+=16384)r+=String.fromCharCode.apply(null,t.subarray(e,e+16384));return r}if(Wt)return Wt.decode(t);var i=$t(t),o=i.s;return(r=i.r).length&&I(8),o}_e.EncodeUTF8=tn,_e.strToU8=nn,_e.strFromU8=rn;var en=function(t){return 1==t?3:t<6?2:9==t?1:0},on=function(t,n){return n+30+ht(t,n+26)+ht(t,n+28)},sn=function(t,n,r){var e=ht(t,n+28),i=rn(t.subarray(n+46,n+46+e),!(2048&ht(t,n+8))),o=n+46+e,s=ft(t,n+20),a=r&&4294967295==s?an(t,o):[s,ft(t,n+24),ft(t,n+42)],u=a[0],h=a[1],f=a[2];return[ht(t,n+10),u,h,i,o+ht(t,n+30)+ht(t,n+32),f]},an=function(t,n){for(;1!=ht(t,n);n+=4+ht(t,n+2));return[lt(t,n+12),lt(t,n+4),lt(t,n+20)]},un=function(t){var n=0;if(t)for(var r in t){var e=t[r].length;e>65535&&I(9),n+=e+4}return n},hn=function(t,n,r,e,i,o,s,a){var u=e.length,h=r.extra,f=a&&a.length,l=un(h);ct(t,n,null!=s?33639248:67324752),n+=4,null!=s&&(t[n++]=20,t[n++]=r.os),t[n]=20,n+=2,t[n++]=r.flag<<1|(o<0&&8),t[n++]=i&&8,t[n++]=255&r.compression,t[n++]=r.compression>>8;var c=new Date(null==r.mtime?Date.now():r.mtime),p=c.getFullYear()-1980;if((p<0||p>119)&&I(10),ct(t,n,p<<25|c.getMonth()+1<<21|c.getDate()<<16|c.getHours()<<11|c.getMinutes()<<5|c.getSeconds()>>1),n+=4,-1!=o&&(ct(t,n,r.crc),ct(t,n+4,o<0?-o-2:o),ct(t,n+8,r.size)),ct(t,n+12,u),ct(t,n+14,l),n+=16,null!=s&&(ct(t,n,f),ct(t,n+6,r.attrs),ct(t,n+10,s),n+=14),t.set(e,n),n+=u,l)for(var v in h){var d=h[v],g=d.length;ct(t,n,+v),ct(t,n+2,g),t.set(d,n+4),n+=4+g}return f&&(t.set(a,n),n+=f),n},fn=function(t,n,r,e,i){ct(t,n,101010256),ct(t,n+8,r),ct(t,n+10,r),ct(t,n+12,e),ct(t,n+16,i)},ln=function(){function t(t){this.filename=t,this.c=Y(),this.size=0,this.compression=0}return t.prototype.process=function(t,n){this.ondata(null,t,n)},t.prototype.push=function(t,n){this.ondata||I(5),this.c.p(t),this.size+=t.length,n&&(this.crc=this.c.d()),this.process(t,n||!1)},t}();_e.ZipPassThrough=ln;var cn=function(){function t(t,n){var r=this;n||(n={}),ln.call(this,t),this.d=new wt(n,(function(t,n){r.ondata(null,t,n)})),this.compression=8,this.flag=en(n.level)}return t.prototype.process=function(t,n){try{this.d.push(t,n)}catch(t){this.ondata(t,null,n)}},t.prototype.push=function(t,n){ln.prototype.push.call(this,t,n)},t}();_e.ZipDeflate=cn;var pn=function(){function t(t,n){var r=this;n||(n={}),ln.call(this,t),this.d=new xt(n,(function(t,n,e){r.ondata(t,n,e)})),this.compression=8,this.flag=en(n.level),this.terminate=this.d.terminate}return t.prototype.process=function(t,n){this.d.push(t,n)},t.prototype.push=function(t,n){ln.prototype.push.call(this,t,n)},t}();_e.AsyncZipDeflate=pn;var vn=function(){function t(t){this.ondata=t,this.u=[],this.d=1}return t.prototype.add=function(t){var r=this;if(this.ondata||I(5),2&this.d)this.ondata(I(4+8*(1&this.d),0,1),null,!1);else{var e=nn(t.filename),i=e.length,o=t.comment,s=o&&nn(o),a=i!=t.filename.length||s&&o.length!=s.length,u=i+un(t.extra)+30;i>65535&&this.ondata(I(11,0,1),null,!1);var h=new n(u);hn(h,0,t,e,a,-1);var f=[h],l=function(){for(var t=0,n=f;t<n.length;t++)r.ondata(null,n[t],!1);f=[]},c=this.d;this.d=0;var p=this.u.length,v=Q(t,{f:e,u:a,o:s,t:function(){t.terminate&&t.terminate()},r:function(){if(l(),c){var t=r.u[p+1];t?t.r():r.d=1}c=1}}),d=0;t.ondata=function(e,i,o){if(e)r.ondata(e,i,o),r.terminate();else if(d+=i.length,f.push(i),o){var s=new n(16);ct(s,0,134695760),ct(s,4,t.crc),ct(s,8,d),ct(s,12,t.size),f.push(s),v.c=d,v.b=u+d+16,v.crc=t.crc,v.size=t.size,c&&v.r(),c=1}else c&&l()},this.u.push(v)}},t.prototype.end=function(){var t=this;2&this.d?this.ondata(I(4+8*(1&this.d),0,1),null,!0):(this.d?this.e():this.u.push({r:function(){1&t.d&&(t.u.splice(-1,1),t.e())},t:function(){}}),this.d=3)},t.prototype.e=function(){for(var t=0,r=0,e=0,i=0,o=this.u;i<o.length;i++)e+=46+(h=o[i]).f.length+un(h.extra)+(h.o?h.o.length:0);for(var s=new n(e+22),a=0,u=this.u;a<u.length;a++){var h;hn(s,t,h=u[a],h.f,h.u,-h.c-2,r,h.o),t+=46+h.f.length+un(h.extra)+(h.o?h.o.length:0),r+=h.b}fn(s,t,this.u.length,e,r),this.ondata(null,s,!0),this.d=2},t.prototype.terminate=function(){for(var t=0,n=this.u;t<n.length;t++)n[t].t();this.d=2},t}();function dn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i={};Rt(t,"",i,r);var o=Object.keys(i),s=o.length,a=0,u=0,h=s,f=Array(s),l=[],c=function(){for(var t=0;t<l.length;++t)l[t]()},p=function(t,n){xn((function(){e(t,n)}))};xn((function(){p=e}));var v=function(){var t=new n(u+22),r=a,e=u-a;u=0;for(var i=0;i<h;++i){var o=f[i];try{var s=o.c.length;hn(t,u,o,o.f,o.u,s);var l=30+o.f.length+un(o.extra),c=u+l;t.set(o.c,c),hn(t,a,o,o.f,o.u,s,u,o.m),a+=16+l+(o.m?o.m.length:0),u=c+s}catch(t){return p(t,null)}}fn(t,a,f.length,e,r),p(null,t)};s||v();for(var d=function(t){var n=o[t],r=i[n],e=r[0],h=r[1],d=Y(),g=e.length;d.p(e);var y=nn(n),m=y.length,b=h.comment,w=b&&nn(b),x=w&&w.length,z=un(h.extra),k=0==h.level?0:8,M=function(r,e){if(r)c(),p(r,null);else{var i=e.length;f[t]=Q(h,{size:g,crc:d.d(),c:e,f:y,m:w,u:m!=n.length||w&&b.length!=x,compression:k}),a+=30+m+z+i,u+=76+2*(m+z)+(x||0)+i,--s||v()}};if(m>65535&&M(I(11,0,1),null),k)if(g<16e4)try{M(null,kt(e,h))}catch(t){M(t,null)}else l.push(zt(e,h,M));else M(null,e)},g=0;g<h;++g)d(g);return c}function gn(t,r){r||(r={});var e={},i=[];Rt(t,"",e,r);var o=0,s=0;for(var a in e){var u=e[a],h=u[0],f=u[1],l=0==f.level?0:8,c=(M=nn(a)).length,p=f.comment,v=p&&nn(p),d=v&&v.length,g=un(f.extra);c>65535&&I(11);var y=l?kt(h,f):h,m=y.length,b=Y();b.p(h),i.push(Q(f,{size:h.length,crc:b.d(),c:y,f:M,m:v,u:c!=a.length||v&&p.length!=d,o:o,compression:l})),o+=30+c+g+m,s+=76+2*(c+g)+(d||0)+m}for(var w=new n(s+22),x=o,z=s-o,k=0;k<i.length;++k){var M;hn(w,(M=i[k]).o,M,M.f,M.u,M.c.length);var S=30+M.f.length+un(M.extra);w.set(M.c,M.o+S),hn(w,o,M,M.f,M.u,M.c.length,M.o,M.m),o+=16+S+(M.m?M.m.length:0)}return fn(w,o,i.length,z,x),w}_e.Zip=vn,_e.zip=dn,_e.zipSync=gn;var yn=function(){function t(){}return t.prototype.push=function(t,n){this.ondata(null,t,n)},t.compression=0,t}();_e.UnzipPassThrough=yn;var mn=function(){function t(){var t=this;this.i=new Mt((function(n,r){t.ondata(null,n,r)}))}return t.prototype.push=function(t,n){try{this.i.push(t,n)}catch(t){this.ondata(t,null,n)}},t.compression=8,t}();_e.UnzipInflate=mn;var bn=function(){function t(t,n){var r=this;n<32e4?this.i=new Mt((function(t,n){r.ondata(null,t,n)})):(this.i=new St((function(t,n,e){r.ondata(t,n,e)})),this.terminate=this.i.terminate)}return t.prototype.push=function(t,n){this.i.terminate&&(t=D(t,0)),this.i.push(t,n)},t.compression=8,t}();_e.AsyncUnzipInflate=bn;var wn=function(){function t(t){this.onfile=t,this.k=[],this.o={0:yn},this.p=N}return t.prototype.push=function(t,r){var e=this;if(this.onfile||I(5),this.p||I(4),this.c>0){var i=Math.min(this.c,t.length),o=t.subarray(0,i);if(this.c-=i,this.d?this.d.push(o,!this.c):this.k[0].push(o),(t=t.subarray(i)).length)return this.push(t,r)}else{var s=0,a=0,u=void 0,h=void 0;this.p.length?t.length?((h=new n(this.p.length+t.length)).set(this.p),h.set(t,this.p.length)):h=this.p:h=t;for(var f=h.length,l=this.c,c=l&&this.d,p=function(){var t,n=ft(h,a);if(67324752==n){s=1,u=a,v.d=null,v.c=0;var r=ht(h,a+6),i=ht(h,a+8),o=2048&r,c=8&r,p=ht(h,a+26),d=ht(h,a+28);if(f>a+30+p+d){var g=[];v.k.unshift(g),s=2;var y,m=ft(h,a+18),b=ft(h,a+22),w=rn(h.subarray(a+30,a+=30+p),!o);4294967295==m?(t=c?[-2]:an(h,a),m=t[0],b=t[1]):c&&(m=-1),a+=d,v.c=m;var x={name:w,compression:i,start:function(){if(x.ondata||I(5),m){var t=e.o[i];t||x.ondata(I(14,"unknown compression type "+i,1),null,!1),(y=m<0?new t(w):new t(w,m,b)).ondata=function(t,n,r){x.ondata(t,n,r)};for(var n=0,r=g;n<r.length;n++)y.push(r[n],!1);e.k[0]==g&&e.c?e.d=y:y.push(N,!0)}else x.ondata(null,N,!0)},terminate:function(){y&&y.terminate&&y.terminate()}};m>=0&&(x.size=m,x.originalSize=b),v.onfile(x)}return"break"}if(l){if(134695760==n)return u=a+=12+(-2==l&&8),s=3,v.c=0,"break";if(33639248==n)return u=a-=4,s=3,v.c=0,"break"}},v=this;a<f-4&&"break"!==p();++a);if(this.p=N,l<0){var d=h.subarray(0,s?u-12-(-2==l&&8)-(134695760==ft(h,u-16)&&4):a);c?c.push(d,!!s):this.k[+(2==s)].push(d)}if(2&s)return this.push(h.subarray(a),r);this.p=h.subarray(a)}r&&(this.c&&I(13),this.p=null)},t.prototype.register=function(t){this.o[t.compression]=t},t}();_e.Unzip=wn;var xn="function"==typeof queueMicrotask?queueMicrotask:"function"==typeof setTimeout?setTimeout:function(t){t()};function zn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i=[],o=function(){for(var t=0;t<i.length;++t)i[t]()},s={},a=function(t,n){xn((function(){e(t,n)}))};xn((function(){a=e}));for(var u=t.length-22;101010256!=ft(t,u);--u)if(!u||t.length-u>65558)return a(I(13,0,1),null),o;var h=ht(t,u+8);if(h){var f=h,l=ft(t,u+16),c=4294967295==l||65535==f;if(c){var p=ft(t,u-12);(c=101075792==ft(t,p))&&(f=h=ft(t,p+32),l=ft(t,p+48))}for(var v=r&&r.filter,d=function(r){var e=sn(t,l,c),u=e[0],f=e[1],p=e[2],d=e[3],g=e[4],y=on(t,e[5]);l=g;var m=function(t,n){t?(o(),a(t,null)):(n&&(s[d]=n),--h||a(null,s))};if(!v||v({name:d,size:f,originalSize:p,compression:u}))if(u)if(8==u){var b=t.subarray(y,y+f);if(p<524288||f>.8*p)try{m(null,Tt(b,{out:new n(p)}))}catch(t){m(t,null)}else i.push(At(b,{size:p},m))}else m(I(14,"unknown compression type "+u,1),null);else m(null,D(t,y,y+f));else m(null,null)},g=0;g<f;++g)d()}else a(null,{});return o}function kn(t,r){for(var e={},i=t.length-22;101010256!=ft(t,i);--i)(!i||t.length-i>65558)&&I(13);var o=ht(t,i+8);if(!o)return{};var s=ft(t,i+16),a=4294967295==s||65535==o;if(a){var u=ft(t,i-12);(a=101075792==ft(t,u))&&(o=ft(t,u+32),s=ft(t,u+48))}for(var h=r&&r.filter,f=0;f<o;++f){var l=sn(t,s,a),c=l[0],p=l[1],v=l[2],d=l[3],g=l[4],y=on(t,l[5]);s=g,h&&!h({name:d,size:p,originalSize:v,compression:c})||(c?8==c?e[d]=Tt(t.subarray(y,y+p),{out:new n(v)}):I(14,"unknown compression type "+c):e[d]=D(t,y,y+p))}return e}_e.unzip=zn,_e.unzipSync=kn;return _e});</script>
+<!-- bundled injection core -->
+<script>/*
+ * Shared injection logic used by BOTH the CLI (inject.js) and the browser web
+ * tool. Pure and zip-library-agnostic: it works on names + decoded text, so the
+ * caller owns unzip/zip (Node fflate vs browser fflate).
+ */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+  else root.SIGInjectorCore = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var MARKER = 'SIG-INJECTED';
+
+  function guardVersion(guardSource) {
+    return (guardSource.match(/VERSION\s*=\s*'([^']+)'/) || [null, '0'])[1];
+  }
+
+  function buildInjection(guardSource, cfg) {
+    // The slash in the closing tags is escaped (<\/script>) so this file can
+    // itself be inlined into an HTML page without the parser ending early;
+    // at runtime the escape is a no-op and real closing tags are produced.
+    return (
+      '\n<!--' + MARKER + ' v' + guardVersion(guardSource) + '-->\n' +
+      '<script>window.__SCORM_GUARD_CONFIG=' + JSON.stringify(cfg) + ';<\/script>\n' +
+      '<script>/*! SCORM Integrity Guard */\n' + guardSource + '\n<\/script>\n'
+    );
+  }
+
+  function injectHtml(html, injection) {
+    if (html.indexOf(MARKER) !== -1) return { html: html, injected: false, reason: 'already injected' };
+    var m = html.match(/<head[^>]*>/i);
+    if (m) { var a = m.index + m[0].length; return { html: html.slice(0, a) + injection + html.slice(a), injected: true, where: 'after <head>' }; }
+    m = html.match(/<html[^>]*>/i);
+    if (m) { var b = m.index + m[0].length; return { html: html.slice(0, b) + injection + html.slice(b), injected: true, where: 'after <html>' }; }
+    return { html: injection + html, injected: true, where: 'prepended' };
+  }
+
+  function parseManifestHrefs(xml) {
+    var out = [], re = /href\s*=\s*["']([^"']+)["']/gi, m;
+    while ((m = re.exec(xml))) {
+      var href = m[1].split('?')[0].split('#')[0].replace(/^\.\//, '');
+      if (/\.html?$/i.test(href)) out.push(decodeURIComponent(href));
+    }
+    return out;
+  }
+
+  function isHtml(name) { return /\.html?$/i.test(name); }
+  function norm(p) { return p.replace(/^\.?\//, '').toLowerCase(); }
+  function basename(p) { return p.split('/').pop(); }
+
+  // names: array of file paths in the package. manifestText: imsmanifest.xml
+  // contents or null. Returns the subset of HTML names to inject into.
+  function collectTargets(names, manifestText, manifestOnly) {
+    var htmlNames = names.filter(isHtml);
+    if (!manifestOnly || !manifestText) return htmlNames;
+    var hrefs = parseManifestHrefs(manifestText).map(norm);
+    if (!hrefs.length) return htmlNames;
+    var picked = htmlNames.filter(function (k) {
+      var nk = norm(k);
+      return hrefs.some(function (h) {
+        return nk === h || nk.indexOf('/' + h) === nk.length - h.length - 1 ||
+               h.indexOf('/' + nk) === h.length - nk.length - 1 || basename(nk) === basename(h);
+      });
+    });
+    return picked.length ? picked : htmlNames;
+  }
+
+  return {
+    MARKER: MARKER,
+    guardVersion: guardVersion,
+    buildInjection: buildInjection,
+    injectHtml: injectHtml,
+    parseManifestHrefs: parseManifestHrefs,
+    collectTargets: collectTargets
+  };
+});
+</script>
+
+<script>
+(function () {
+  var core = window.SIGInjectorCore;
+  var guardSource = document.getElementById('sig-guard-source').textContent;
+  var drop = document.getElementById('drop');
+  var fileInput = document.getElementById('file');
+  var result = document.getElementById('result');
+  var modeSel = document.getElementById('mode');
+
+  drop.addEventListener('click', function () { fileInput.click(); });
+  drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('hot'); });
+  drop.addEventListener('dragleave', function () { drop.classList.remove('hot'); });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault(); drop.classList.remove('hot');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', function () { if (fileInput.files[0]) handle(fileInput.files[0]); });
+
+  function show(cls, html) { result.className = 'result show'; result.innerHTML = '<div class="' + cls + '">' + html + '</div>'; }
+
+  function handle(file) {
+    if (!/\.zip$/i.test(file.name)) { show('err', 'That is not a .zip file. SCORM courses are exported as a .zip.'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      try { protect(file.name, new Uint8Array(reader.result)); }
+      catch (err) { show('err', 'Could not process this file: ' + (err && err.message ? err.message : err)); }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function protect(name, bytes) {
+    var files = fflate.unzipSync(bytes);
+    var names = Object.keys(files);
+    var manifestKey = names.find(function (k) { return /(^|\/)imsmanifest\.xml$/i.test(k); });
+    if (!manifestKey) { show('err', 'This zip does not look like a SCORM package (no imsmanifest.xml inside).'); return; }
+
+    var manifestText = fflate.strFromU8(files[manifestKey]);
+    var targets = core.collectTargets(names, manifestText, false);
+    if (!targets.length) { show('err', 'No HTML pages found to protect in this package.'); return; }
+
+    var cfg = { mode: modeSel.value };
+    if (document.getElementById('badge').checked) cfg.debugBadge = true;
+    if (document.getElementById('humancheck').checked) cfg.humanCheck = { enabled: true };
+    var injection = core.buildInjection(guardSource, cfg);
+    var done = [];
+    targets.forEach(function (n) {
+      var res = core.injectHtml(fflate.strFromU8(files[n]), injection);
+      if (res.injected) { files[n] = fflate.strToU8(res.html); done.push(n); }
+    });
+
+    var out = fflate.zipSync(files, { level: 6 });
+    var blob = new Blob([out], { type: 'application/zip' });
+    var url = URL.createObjectURL(blob);
+    var outName = name.replace(/\.zip$/i, '') + '-protected.zip';
+
+    show('ok',
+      '<strong>&#10003; Protected.</strong> Added detection to ' + done.length +
+      ' page(s):<ul class="files">' + done.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>' +
+      '<a class="dl" href="' + url + '" download="' + outName + '">&#11015; Download ' + outName + '</a>');
+  }
+})();
+</script>
+</body>
+</html>

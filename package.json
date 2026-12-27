@@ -1,0 +1,17 @@
+{
+  "name": "scorm-integrity-guard",
+  "version": "0.1.0",
+  "description": "Detect AI/automation completing a SCORM e-learning course and block it.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test/guard.logic.test.cjs && node test/inject.test.cjs",
+    "harness": "open test/harness.html",
+    "sample": "node examples/make-sample.cjs",
+    "inject": "node inject.js",
+    "build": "node build-webtool.cjs",
+    "webtool": "node build-webtool.cjs && open dist/scorm-guard-injector.html"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  }
+}
