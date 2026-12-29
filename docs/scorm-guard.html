@@ -50,6 +50,15 @@
   .files{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}
   .dl{display:inline-block;margin-top:16px;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;text-decoration:none;padding:13px 22px;border-radius:11px;font-weight:700;box-shadow:0 14px 34px -12px rgba(56,189,248,.7)}
   .dl:hover{filter:brightness(1.07)}
+  .batchhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;font-size:13.5px;color:var(--muted)}
+  .batchnote{font-size:12.5px;color:var(--faint);margin-bottom:10px}
+  .frow{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:14px;background:rgba(255,255,255,.015)}
+  .frow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+  .frow .st{font-size:12px;color:var(--faint);white-space:nowrap}
+  .frow.ok{border-color:rgba(52,211,153,.3)}.frow.ok .st{color:#6ee7b7}
+  .frow.err{border-color:rgba(251,113,133,.3)}.frow.err .st{color:#fda4af}
+  .mini{background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;text-decoration:none;padding:7px 13px;border-radius:8px;font-weight:700;font-size:12.5px;white-space:nowrap;cursor:pointer}
+  .mini:hover{filter:brightness(1.07)}
   .steps{margin:28px 2px 0;font-size:14px;color:var(--muted);line-height:1.7}
   .steps b{color:var(--ink)}
   footer{margin-top:30px;font-size:12.5px;color:var(--faint);text-align:center}
@@ -69,9 +78,9 @@
 
     <div class="drop" id="drop">
       <div class="big">&#128230;</div>
-      <p><strong>Drag your SCORM .zip here</strong><br>or click to choose a file</p>
+      <p><strong>Drag your SCORM .zip files here</strong><br>or click to choose &mdash; one or several</p>
     </div>
-    <input type="file" id="file" accept=".zip,application/zip">
+    <input type="file" id="file" accept=".zip,application/zip" multiple>
 
     <div class="sec">Protections</div>
     <div id="options"></div>
@@ -1130,58 +1139,115 @@
   drop.addEventListener('dragleave', function () { drop.classList.remove('hot'); });
   drop.addEventListener('drop', function (e) {
     e.preventDefault(); drop.classList.remove('hot');
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
   });
-  fileInput.addEventListener('change', function () { if (fileInput.files[0]) handle(fileInput.files[0]); });
-
-  function show(cls, html) { result.className = 'result show'; result.innerHTML = '<div class="' + cls + '">' + html + '</div>'; }
-
-  function handle(file) {
-    if (!/\.zip$/i.test(file.name)) { show('err', 'That is not a .zip file. SCORM courses are exported as a .zip.'); return; }
-    var reader = new FileReader();
-    reader.onload = function () {
-      try { protect(file.name, new Uint8Array(reader.result)); }
-      catch (err) { show('err', 'Could not process this file: ' + (err && err.message ? err.message : err)); }
-    };
-    reader.readAsArrayBuffer(file);
-  }
+  fileInput.addEventListener('change', function () { if (fileInput.files.length) handleFiles(fileInput.files); });
 
   function buildConfig() {
     var cfg = { mode: 'block' };
-    OPTIONS.forEach(function (o) {
-      if (document.getElementById('opt-' + o.id).checked) o.apply(cfg);
-    });
+    OPTIONS.forEach(function (o) { if (document.getElementById('opt-' + o.id).checked) o.apply(cfg); });
     // If the agent detector is unchecked, run in monitor-only (never blocks).
     if (!document.getElementById('opt-agent').checked) cfg.mode = 'warn';
     return cfg;
   }
 
-  function protect(name, bytes) {
+  // --- batch limits (keep browser memory safe) ---
+  var MAX_FILES = 25;        // process at most this many per batch
+  var MAX_FILE_MB = 200;     // skip any single file larger than this
+  var MAX_BUNDLE_MB = 150;   // only offer a single combined .zip under this
+  var batchNote = '';
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function readBytes(file) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(new Uint8Array(r.result)); };
+      r.onerror = function () { rej(new Error('could not read the file')); };
+      r.readAsArrayBuffer(file);
+    });
+  }
+
+  function protectBytes(name, bytes) {
     var files = fflate.unzipSync(bytes);
     var names = Object.keys(files);
     var manifestKey = names.find(function (k) { return /(^|\/)imsmanifest\.xml$/i.test(k); });
-    if (!manifestKey) { show('err', 'This does not look like a SCORM course file. Please export your course as SCORM (a .zip) and try again.'); return; }
-
-    var manifestText = fflate.strFromU8(files[manifestKey]);
-    var targets = core.collectTargets(names, manifestText, false);
-    if (!targets.length) { show('err', 'Could not find the course pages inside this file.'); return; }
-
+    if (!manifestKey) throw new Error('not a SCORM course file');
+    var targets = core.collectTargets(names, fflate.strFromU8(files[manifestKey]), false);
+    if (!targets.length) throw new Error('no course pages found inside');
     var injection = core.buildInjection(guardSource, buildConfig());
-    var done = [];
+    var pages = 0;
     targets.forEach(function (n) {
-      var res = core.injectHtml(fflate.strFromU8(files[n]), injection);
-      if (res.injected) { files[n] = fflate.strToU8(res.html); done.push(n); }
+      var r = core.injectHtml(fflate.strFromU8(files[n]), injection);
+      if (r.injected) { files[n] = fflate.strToU8(r.html); pages++; }
     });
+    return { out: fflate.zipSync(files, { level: 6 }), outName: name.replace(/\.zip$/i, '') + '-protected.zip', pages: pages };
+  }
 
-    var out = fflate.zipSync(files, { level: 6 });
-    var blob = new Blob([out], { type: 'application/zip' });
-    var url = URL.createObjectURL(blob);
-    var outName = name.replace(/\.zip$/i, '') + '-protected.zip';
+  function triggerDownload(url, name) {
+    var a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
 
-    show('ok',
-      '<strong>&#10003; Protected.</strong> Added your chosen protections to ' + done.length +
-      ' page(s):<ul class="files">' + done.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>' +
-      '<a class="dl" href="' + url + '" download="' + outName + '">&#11015; Download ' + outName + '</a>');
+  function render(items) {
+    var done = 0, ok = 0, bundleBytes = 0;
+    var rows = items.map(function (it) {
+      var right = '', st, cls = '';
+      if (it.state === 'queued') { st = 'Waiting…'; }
+      else if (it.state === 'working') { st = 'Protecting…'; }
+      else if (it.state === 'ok') {
+        done++; ok++; bundleBytes += it.out.length; cls = 'ok';
+        st = 'Protected · ' + it.pages + ' page' + (it.pages === 1 ? '' : 's');
+        right = '<a class="mini" href="' + it.url + '" download="' + esc(it.outName) + '">Download</a>';
+      } else { done++; cls = 'err'; st = 'Skipped · ' + esc(it.error); }
+      return '<div class="frow ' + cls + '"><span class="nm">' + esc(it.name) + '</span><span class="st">' + st + '</span>' + right + '</div>';
+    }).join('');
+    var canBundle = ok > 1 && bundleBytes < MAX_BUNDLE_MB * 1024 * 1024;
+    var head = '<div class="batchhead"><span>' + done + ' of ' + items.length + ' done' + (ok ? ' · ' + ok + ' protected' : '') + '</span>' +
+      (canBundle ? '<a class="mini" id="dlall" href="#">&#11015; Download all (' + ok + ')</a>' : '') + '</div>';
+    result.className = 'result show';
+    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head + rows;
+    var dlall = document.getElementById('dlall');
+    if (dlall) dlall.addEventListener('click', function (e) { e.preventDefault(); downloadAll(items); });
+  }
+
+  function downloadAll(items) {
+    var bundle = {};
+    items.forEach(function (it) { if (it.state === 'ok') bundle[it.outName] = [it.out, { level: 0 }]; });
+    triggerDownload(URL.createObjectURL(new Blob([fflate.zipSync(bundle, { level: 0 })], { type: 'application/zip' })), 'SCORM-Guard-protected.zip');
+  }
+
+  function showErr(msg) { result.className = 'result show'; result.innerHTML = '<div class="err">' + esc(msg) + '</div>'; }
+
+  function handleFiles(fileList) {
+    var zips = Array.prototype.slice.call(fileList).filter(function (f) { return /\.zip$/i.test(f.name); });
+    if (!zips.length) { showErr('Please choose SCORM course files (.zip).'); return; }
+    batchNote = '';
+    if (zips.length > MAX_FILES) { batchNote = 'Processing the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; zips = zips.slice(0, MAX_FILES); }
+
+    var items = zips.map(function (f) { return { name: f.name, file: f, state: 'queued' }; });
+    render(items);
+
+    // Process strictly one at a time, yielding to the UI between files, so peak
+    // memory stays at roughly a single course.
+    (function next(i) {
+      if (i >= items.length) return;
+      var it = items[i];
+      if (it.file.size > MAX_FILE_MB * 1024 * 1024) {
+        it.state = 'err'; it.error = 'too large (over ' + MAX_FILE_MB + ' MB)'; render(items); return next(i + 1);
+      }
+      it.state = 'working'; render(items);
+      setTimeout(function () {
+        readBytes(it.file).then(function (bytes) {
+          try {
+            var r = protectBytes(it.name, bytes); bytes = null;
+            it.state = 'ok'; it.out = r.out; it.pages = r.pages; it.outName = r.outName;
+            it.url = URL.createObjectURL(new Blob([r.out], { type: 'application/zip' }));
+          } catch (err) { it.state = 'err'; it.error = (err && err.message) ? err.message : 'could not process'; }
+          render(items); next(i + 1);
+        }, function () { it.state = 'err'; it.error = 'could not read the file'; render(items); next(i + 1); });
+      }, 0);
+    })(0);
   }
 })();
 </script>
