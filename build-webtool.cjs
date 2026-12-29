@@ -81,6 +81,16 @@ const html = `<!doctype html>
   .frow.err{border-color:rgba(251,113,133,.3)}.frow.err .st{color:#fda4af}
   .mini{background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;text-decoration:none;padding:7px 13px;border-radius:8px;font-weight:700;font-size:12.5px;white-space:nowrap;cursor:pointer}
   .mini:hover{filter:brightness(1.07)}
+  .mini.ghost{background:none;color:var(--muted);box-shadow:none;padding:4px 6px}
+  .mini.ghost:hover{color:#fff;filter:none}
+  .go{display:block;width:100%;margin-top:16px;border:0;cursor:pointer;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;font-weight:700;font-size:15px;padding:14px;border-radius:12px;box-shadow:0 14px 34px -12px rgba(56,189,248,.7);font-family:inherit}
+  .go:hover{filter:brightness(1.07)}
+  .go.ghost{background:rgba(255,255,255,.05);color:var(--ink);box-shadow:none;border:1px solid var(--line);font-weight:600}
+  .bar{height:9px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:2px 0 16px}
+  .fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));width:0;transition:width .4s ease;border-radius:6px}
+  .bar.active .fill{background:linear-gradient(90deg,var(--cyan),var(--blue),var(--cyan));background-size:200% 100%;animation:barflow 1.1s linear infinite}
+  @keyframes barflow{0%{background-position:0 0}100%{background-position:200% 0}}
+  .frow.working{border-color:rgba(56,189,248,.4)}.frow.working .st{color:var(--cyan-bright)}
   .steps{margin:28px 2px 0;font-size:14px;color:var(--muted);line-height:1.7}
   .steps b{color:var(--ink)}
   footer{margin-top:30px;font-size:12.5px;color:var(--faint);text-align:center}
@@ -166,9 +176,9 @@ const html = `<!doctype html>
   drop.addEventListener('dragleave', function () { drop.classList.remove('hot'); });
   drop.addEventListener('drop', function (e) {
     e.preventDefault(); drop.classList.remove('hot');
-    if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) stageFiles(e.dataTransfer.files);
   });
-  fileInput.addEventListener('change', function () { if (fileInput.files.length) handleFiles(fileInput.files); });
+  fileInput.addEventListener('change', function () { if (fileInput.files.length) stageFiles(fileInput.files); });
 
   function buildConfig() {
     var cfg = { mode: 'block' };
@@ -182,7 +192,9 @@ const html = `<!doctype html>
   var MAX_FILES = 25;        // process at most this many per batch
   var MAX_FILE_MB = 200;     // skip any single file larger than this
   var MAX_BUNDLE_MB = 150;   // only offer a single combined .zip under this
+  var MIN_STEP_MS = 450;     // minimum visible time per file, so progress feels real
   var batchNote = '';
+  var staged = [];
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -216,26 +228,51 @@ const html = `<!doctype html>
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  function render(items) {
-    var done = 0, ok = 0, bundleBytes = 0;
+  function fmtSize(b) { return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+
+  function reset() { staged = []; batchNote = ''; try { fileInput.value = ''; } catch (e) {} result.className = 'result'; result.innerHTML = ''; }
+
+  // Staged view: files chosen but not yet processed — shows a Submit button.
+  function renderStaged() {
+    var n = staged.length;
+    var rows = staged.map(function (f) {
+      return '<div class="frow"><span class="nm">' + esc(f.name) + '</span><span class="st">' + fmtSize(f.size) + '</span></div>';
+    }).join('');
+    var head = '<div class="batchhead"><span>' + n + ' course' + (n === 1 ? '' : 's') + ' ready</span>' +
+      '<a class="mini ghost" id="clearbtn" href="#">Clear</a></div>';
+    result.className = 'result show';
+    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head + rows +
+      '<button class="go" id="gobtn">&#128737;&#65039; Protect ' + n + ' course' + (n === 1 ? '' : 's') + '</button>';
+    document.getElementById('gobtn').addEventListener('click', runBatch);
+    document.getElementById('clearbtn').addEventListener('click', function (e) { e.preventDefault(); reset(); });
+  }
+
+  // Progress view: during and after processing, with a filling bar.
+  function renderProgress(items, pct, done) {
+    var ok = 0, errc = 0, bundleBytes = 0;
     var rows = items.map(function (it) {
       var right = '', st, cls = '';
       if (it.state === 'queued') { st = 'Waiting…'; }
-      else if (it.state === 'working') { st = 'Protecting…'; }
+      else if (it.state === 'working') { st = 'Protecting…'; cls = 'working'; }
       else if (it.state === 'ok') {
-        done++; ok++; bundleBytes += it.out.length; cls = 'ok';
+        ok++; bundleBytes += it.out.length; cls = 'ok';
         st = 'Protected · ' + it.pages + ' page' + (it.pages === 1 ? '' : 's');
         right = '<a class="mini" href="' + it.url + '" download="' + esc(it.outName) + '">Download</a>';
-      } else { done++; cls = 'err'; st = 'Skipped · ' + esc(it.error); }
+      } else { errc++; cls = 'err'; st = 'Skipped · ' + esc(it.error); }
       return '<div class="frow ' + cls + '"><span class="nm">' + esc(it.name) + '</span><span class="st">' + st + '</span>' + right + '</div>';
     }).join('');
-    var canBundle = ok > 1 && bundleBytes < MAX_BUNDLE_MB * 1024 * 1024;
-    var head = '<div class="batchhead"><span>' + done + ' of ' + items.length + ' done' + (ok ? ' · ' + ok + ' protected' : '') + '</span>' +
+    var processed = ok + errc;
+    var canBundle = done && ok > 1 && bundleBytes < MAX_BUNDLE_MB * 1024 * 1024;
+    var head = '<div class="batchhead"><span>' +
+      (done ? ('Done · ' + ok + ' protected' + (errc ? ', ' + errc + ' skipped' : ''))
+            : ('Protecting ' + Math.min(processed + 1, items.length) + ' of ' + items.length + '…')) + '</span>' +
       (canBundle ? '<a class="mini" id="dlall" href="#">&#11015; Download all (' + ok + ')</a>' : '') + '</div>';
     result.className = 'result show';
-    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head + rows;
-    var dlall = document.getElementById('dlall');
-    if (dlall) dlall.addEventListener('click', function (e) { e.preventDefault(); downloadAll(items); });
+    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head +
+      '<div class="bar' + (done ? '' : ' active') + '"><div class="fill" style="width:' + pct + '%"></div></div>' + rows +
+      (done ? '<button class="go ghost" id="morebtn">Protect more courses</button>' : '');
+    var dlall = document.getElementById('dlall'); if (dlall) dlall.addEventListener('click', function (e) { e.preventDefault(); downloadAll(items); });
+    var more = document.getElementById('morebtn'); if (more) more.addEventListener('click', reset);
   }
 
   function downloadAll(items) {
@@ -246,24 +283,38 @@ const html = `<!doctype html>
 
   function showErr(msg) { result.className = 'result show'; result.innerHTML = '<div class="err">' + esc(msg) + '</div>'; }
 
-  function handleFiles(fileList) {
+  // Choose files -> stage them (don't process yet; wait for the Protect button).
+  function stageFiles(fileList) {
     var zips = Array.prototype.slice.call(fileList).filter(function (f) { return /\\.zip$/i.test(f.name); });
     if (!zips.length) { showErr('Please choose SCORM course files (.zip).'); return; }
     batchNote = '';
-    if (zips.length > MAX_FILES) { batchNote = 'Processing the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; zips = zips.slice(0, MAX_FILES); }
+    if (zips.length > MAX_FILES) { batchNote = 'Showing the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; zips = zips.slice(0, MAX_FILES); }
+    staged = zips;
+    renderStaged();
+  }
 
-    var items = zips.map(function (f) { return { name: f.name, file: f, state: 'queued' }; });
-    render(items);
+  // Protect button -> process strictly one at a time, moving a progress bar.
+  // A minimum time per file keeps the bar visibly moving even when it's instant.
+  function runBatch() {
+    var items = staged.map(function (f) { return { name: f.name, file: f, state: 'queued' }; });
+    staged = [];
+    var total = items.length;
+    renderProgress(items, 0, false);
 
-    // Process strictly one at a time, yielding to the UI between files, so peak
-    // memory stays at roughly a single course.
     (function next(i) {
-      if (i >= items.length) return;
-      var it = items[i];
-      if (it.file.size > MAX_FILE_MB * 1024 * 1024) {
-        it.state = 'err'; it.error = 'too large (over ' + MAX_FILE_MB + ' MB)'; render(items); return next(i + 1);
+      if (i >= total) { renderProgress(items, 100, true); return; }
+      var it = items[i], t0 = Date.now();
+      function step() {
+        setTimeout(function () {
+          renderProgress(items, Math.round((i + 1) / total * 100), (i + 1) >= total);
+          next(i + 1);
+        }, Math.max(0, MIN_STEP_MS - (Date.now() - t0)));
       }
-      it.state = 'working'; render(items);
+      if (it.file.size > MAX_FILE_MB * 1024 * 1024) {
+        it.state = 'err'; it.error = 'too large (over ' + MAX_FILE_MB + ' MB)';
+        renderProgress(items, Math.round(i / total * 100), false); return step();
+      }
+      it.state = 'working'; renderProgress(items, Math.round(i / total * 100), false);
       setTimeout(function () {
         readBytes(it.file).then(function (bytes) {
           try {
@@ -271,9 +322,9 @@ const html = `<!doctype html>
             it.state = 'ok'; it.out = r.out; it.pages = r.pages; it.outName = r.outName;
             it.url = URL.createObjectURL(new Blob([r.out], { type: 'application/zip' }));
           } catch (err) { it.state = 'err'; it.error = (err && err.message) ? err.message : 'could not process'; }
-          render(items); next(i + 1);
-        }, function () { it.state = 'err'; it.error = 'could not read the file'; render(items); next(i + 1); });
-      }, 0);
+          step();
+        }, function () { it.state = 'err'; it.error = 'could not read the file'; step(); });
+      }, 30);
     })(0);
   }
 })();
