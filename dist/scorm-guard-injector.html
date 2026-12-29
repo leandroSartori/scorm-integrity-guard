@@ -1099,10 +1099,7 @@
       apply: function (cfg) { cfg.humanCheck = { enabled: true }; } },
     { id: 'nopaste', label: 'Disallow pasting answers', def: false,
       desc: 'Treats pasting into answer fields as not allowed (stricter — may affect learners who legitimately paste).',
-      apply: function (cfg) { cfg.pastePolicy = 'block'; } },
-    { id: 'badge', label: 'Live detection badge', def: false, testing: true,
-      desc: 'Shows an on-screen suspicion score while you test, so you can watch detection work. Turn this off for real learners.',
-      apply: function (cfg) { cfg.debugBadge = true; } }
+      apply: function (cfg) { cfg.pastePolicy = 'block'; } }
   ];
   var COMING_SOON = ['Time limit per lesson', 'Tamper / developer-tools protection', 'Screenshot &amp; print protection', 'Periodic re-verification', 'Webcam presence check'];
 
