@@ -27,48 +27,54 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCORM Guard — protect a course from AI completion</title>
 <style>
-  :root { --blue:#2563eb; --ink:#111827; --muted:#6b7280; }
-  * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f3f4f6; color: var(--ink); }
-  .page { max-width: 680px; margin: 0 auto; padding: 32px 20px 60px; }
-  .brand { display:flex; align-items:center; gap:10px; }
-  .brand .logo { font-size:26px; }
-  h1 { font-size: 24px; margin: 0; }
-  .sub { color: var(--muted); margin: 10px 0 26px; font-size: 15px; }
-  .card { background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .drop { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 40px 20px; text-align: center; transition: .15s; cursor: pointer; background: #fafafa; }
-  .drop.hot { border-color: var(--blue); background: #eff6ff; }
-  .drop .big { font-size: 40px; }
-  .drop p { margin: 10px 0 0; color: var(--muted); }
-  .drop strong { color: var(--ink); }
-  input[type=file] { display: none; }
-  .sec { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; }
-  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid #e5e7eb; border-radius: 11px; margin-bottom: 10px; cursor: pointer; transition: .12s; }
-  .opt:hover { border-color: #c7d2fe; background: #fafbff; }
-  .opt input { margin-top: 3px; width: 18px; height: 18px; flex: 0 0 auto; }
-  .opt-body { display: flex; flex-direction: column; gap: 3px; }
-  .opt-title { font-weight: 600; font-size: 15px; }
-  .opt-desc { font-size: 13px; color: var(--muted); line-height: 1.45; }
-  .tag { font-style: normal; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #e0e7ff; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
-  .opt.testing { border-style: dashed; }
-  .soon { margin-top: 14px; font-size: 13px; color: var(--muted); }
-  .soon summary { cursor: pointer; }
-  .soon ul { margin: 8px 0 0; padding-left: 18px; }
-  .soon li { opacity: .7; margin-bottom: 2px; }
-  .result { margin-top: 22px; display: none; }
-  .result.show { display: block; }
-  .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 16px; }
-  .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 16px; }
-  .files { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
-  .dl { display: inline-block; margin-top: 16px; background: var(--blue); color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 9px; font-weight: 600; }
-  .steps { margin: 30px 0 0; font-size: 14px; color: var(--muted); line-height: 1.7; }
-  .steps b { color: var(--ink); }
-  footer { margin-top: 28px; font-size: 12px; color: #9ca3af; text-align: center; }
+  :root{--bg:#060a16;--panel:#0b1223;--ink:#eaf0fb;--muted:#9aa7c2;--faint:#64718f;--cyan:#38bdf8;--cyan-bright:#7dd3fc;--blue:#4f7cff;--green:#34d399;--red:#fb7185;--line:rgba(255,255,255,.09)}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh}
+  body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 480px at 75% -10%,rgba(56,189,248,.18),transparent 60%),radial-gradient(700px 440px at 5% 0,rgba(79,124,255,.12),transparent 55%),var(--bg)}
+  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse 70% 50% at 50% 0,#000 35%,transparent 80%);mask-image:radial-gradient(ellipse 70% 50% at 50% 0,#000 35%,transparent 80%)}
+  a{color:var(--cyan)}
+  .page{max-width:680px;margin:0 auto;padding:40px 20px 70px}
+  .brand{display:flex;align-items:center;gap:11px;margin-bottom:4px}
+  .brand .mark{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 24px rgba(56,189,248,.5)}
+  h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:12px 0 26px;font-size:15.5px;line-height:1.6}
+  .card{background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
+  .drop{border:2px dashed rgba(125,211,252,.4);border-radius:14px;padding:44px 20px;text-align:center;transition:.15s;cursor:pointer;background:rgba(56,189,248,.04)}
+  .drop:hover{border-color:rgba(125,211,252,.7);background:rgba(56,189,248,.08)}
+  .drop.hot{border-color:var(--cyan);background:rgba(56,189,248,.14);box-shadow:inset 0 0 40px rgba(56,189,248,.12)}
+  .drop .big{font-size:40px}
+  .drop p{margin:10px 0 0;color:var(--muted)}
+  .drop strong{color:var(--ink)}
+  input[type=file]{display:none}
+  .sec{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);margin:26px 0 12px;font-weight:700}
+  .opt{display:flex;gap:13px;align-items:flex-start;padding:15px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;transition:.14s;background:rgba(255,255,255,.015)}
+  .opt:hover{border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.05)}
+  .opt input{margin-top:2px;width:18px;height:18px;flex:0 0 auto;accent-color:var(--cyan)}
+  .opt-body{display:flex;flex-direction:column;gap:4px}
+  .opt-title{font-weight:600;font-size:15px;color:var(--ink)}
+  .opt-desc{font-size:13px;color:var(--muted);line-height:1.5}
+  .tag{font-style:normal;font-size:10.5px;font-weight:700;color:#06121f;background:linear-gradient(135deg,var(--cyan),var(--blue));padding:2px 8px;border-radius:999px;margin-left:7px;vertical-align:middle}
+  .opt.testing{border-style:dashed}
+  .soon{margin-top:14px;font-size:13px;color:var(--muted)}
+  .soon summary{cursor:pointer;color:var(--cyan)}
+  .soon ul{margin:8px 0 0;padding-left:18px}
+  .soon li{opacity:.65;margin-bottom:3px}
+  .result{margin-top:22px;display:none}
+  .result.show{display:block}
+  .ok{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.35);color:#a7f3d0;border-radius:12px;padding:18px}
+  .err{background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.35);color:#fecdd3;border-radius:12px;padding:18px}
+  .files{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}
+  .dl{display:inline-block;margin-top:16px;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;text-decoration:none;padding:13px 22px;border-radius:11px;font-weight:700;box-shadow:0 14px 34px -12px rgba(56,189,248,.7)}
+  .dl:hover{filter:brightness(1.07)}
+  .steps{margin:28px 2px 0;font-size:14px;color:var(--muted);line-height:1.7}
+  .steps b{color:var(--ink)}
+  footer{margin-top:30px;font-size:12.5px;color:var(--faint);text-align:center}
+  footer a{color:var(--muted)}
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="brand"><span class="logo">&#128737;&#65039;</span><h1>SCORM Guard</h1></div>
+  <div class="brand"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><h1>SCORM Guard</h1></div>
   <p class="sub">Stop an AI from completing a SCORM course for a learner. Drop your course in,
      choose the protections you want, and download the guarded version &mdash; ready to upload
      to your LMS. Everything runs on your device; nothing is uploaded anywhere.</p>
@@ -96,7 +102,7 @@ const html = `<!doctype html>
     like a normal course. No install, no setup for learners.
   </div>
 
-  <footer>SCORM Guard v${version} &middot; scormguard.com &middot; runs entirely in your browser</footer>
+  <footer>SCORM Guard v${version} &middot; <a href="https://scormguard.com">scormguard.com</a> &middot; runs entirely in your browser</footer>
 </div>
 
 <!-- guard.js source, read as raw text and injected into the course -->
