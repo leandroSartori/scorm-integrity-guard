@@ -62,7 +62,7 @@
   <h2>Protect a course in 3 steps</h2>
   <ol class="steps">
     <li><b>Open SCORM Guard.</b> Download the file from the <a href="index.html#get">home page</a> and double-click it, or click &ldquo;Use it in your browser.&rdquo; Either way, everything runs on your own device.</li>
-    <li><b>Drop your SCORM <code>.zip</code>.</b> Drag your exported course in, then tick the security resources you want (below). It's processed locally — nothing is uploaded.</li>
+    <li><b>Drop your SCORM <code>.zip</code>.</b> Drag your exported course in, then tick the protections you want (below). It all happens on your computer — nothing is uploaded.</li>
     <li><b>Upload the guarded copy.</b> Download the <code>…-protected.zip</code> and upload it to your LMS exactly like a normal course.</li>
   </ol>
 
@@ -82,9 +82,9 @@
   <h2>FAQ</h2>
   <details class="faq"><summary>Does SCORM Guard upload my course anywhere?</summary><p>No. The tool runs entirely in your browser / on your computer. Your course files are never sent to any server — not ours, not anyone's. You can even use it fully offline.</p></details>
   <details class="faq"><summary>Which SCORM versions and LMSs are supported?</summary><p>SCORM 1.2 and SCORM 2004, detected automatically. It works in any standards-compliant LMS (tested in Docebo). You upload the protected package like any normal course.</p></details>
-  <details class="faq"><summary>What happens to a blocked attempt in the LMS?</summary><p>The guard marks the attempt <b>incomplete</b> (SCORM <code>lesson_status</code> / <code>completion_status</code>) and clears progress, so it isn't recorded as a pass. The learner has to restart and complete it themselves.</p></details>
-  <details class="faq"><summary>Could it block a real learner by mistake?</summary><p>It's tuned to <b>fail open</b> — it only blocks when highly confident. Normal clicking, scrolling and typing are fine, and pasting is allowed by default. The one option with an accessibility trade-off is the drag-slider &ldquo;are you human?&rdquo; check, which you can leave off.</p></details>
-  <details class="faq"><summary>Can a learner just reload the page to get past it?</summary><p>Reloading simply re-runs the guard. If an AI is still driving the course, it blocks again. (A technical user digging into browser dev-tools is a different kind of threat and out of scope for an in-course script.)</p></details>
+  <details class="faq"><summary>What happens to a blocked attempt in the LMS?</summary><p>It marks the attempt as <b>incomplete</b> and clears the learner's progress, so it isn't recorded as a pass. They have to restart and complete it themselves.</p></details>
+  <details class="faq"><summary>Could it block a real learner by mistake?</summary><p>It's deliberately cautious — it only blocks when it's highly confident. Normal clicking, scrolling and typing are fine, and pasting is allowed by default. The one option with an accessibility trade-off is the drag-slider &ldquo;are you human?&rdquo; check, which you can leave off.</p></details>
+  <details class="faq"><summary>Can a learner just reload the page to get past it?</summary><p>Reloading simply runs the check again. If an AI is still doing the course, it blocks again. (Someone technical who deliberately tampers with the page is a separate problem that no in-course tool can fully prevent.)</p></details>
   <details class="faq"><summary>Is it really free? Can I use it at work?</summary><p>It's a free <b>non-commercial</b> beta — great for evaluating and testing. Using it as part of paid training delivery or a commercial compliance programme needs a separate commercial licence (coming soon). See the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta licence</a>.</p></details>
 
   <a class="back" href="index.html">&larr; Back to home</a>

@@ -47,7 +47,7 @@
 <body>
 <div class="page">
   <div class="brand"><span class="logo">&#128737;&#65039;</span><h1>SCORM Guard</h1></div>
-  <p class="sub">Protect a SCORM course from AI / automated completion. Drop your course in,
+  <p class="sub">Stop an AI from completing a SCORM course for a learner. Drop your course in,
      choose the protections you want, and download the guarded version &mdash; ready to upload
      to your LMS. Everything runs on your device; nothing is uploaded anywhere.</p>
 
@@ -58,7 +58,7 @@
     </div>
     <input type="file" id="file" accept=".zip,application/zip">
 
-    <div class="sec">Security resources to add</div>
+    <div class="sec">Protections to add</div>
     <div id="options"></div>
 
     <details class="soon">
@@ -1091,8 +1091,8 @@
   // Declarative list of security resources. Add a new protection here and it
   // appears in the UI and flows into the guard config automatically.
   var OPTIONS = [
-    { id: 'agent', label: 'AI / Agent detector', tag: 'Recommended', def: true,
-      desc: 'Detects AI browser agents &amp; automation — bot fingerprints, clicking with no cursor movement, answers filled without typing, and robotic keystroke timing — then blocks the course and reports it incomplete to the LMS. (Unchecked = monitor only, never blocks.)',
+    { id: 'agent', label: 'AI detector', tag: 'Recommended', def: true,
+      desc: 'Spots when an AI or automated tool is doing the course — by how it clicks, types and fills in answers — then blocks it and tells your LMS the training was not completed. (Unchecked = watch only, never blocks.)',
       apply: function (cfg) { /* detection always runs; the mode toggle below handles block vs monitor */ } },
     { id: 'human', label: '“Are you human?” check', def: false,
       desc: 'Shows a quick “slide to verify you’re human” gate when the course opens.',
@@ -1101,7 +1101,7 @@
       desc: 'Treats pasting into answer fields as not allowed (stricter — may affect learners who legitimately paste).',
       apply: function (cfg) { cfg.pastePolicy = 'block'; } }
   ];
-  var COMING_SOON = ['Time limit per lesson', 'Tamper / developer-tools protection', 'Screenshot &amp; print protection', 'Periodic re-verification', 'Webcam presence check'];
+  var COMING_SOON = ['Time limit per lesson', 'Tamper protection', 'Screenshot &amp; print blocking', 'Repeat checks during a course', 'Webcam presence check'];
 
   // Render options + roadmap.
   var optWrap = document.getElementById('options');
@@ -1152,11 +1152,11 @@
     var files = fflate.unzipSync(bytes);
     var names = Object.keys(files);
     var manifestKey = names.find(function (k) { return /(^|\/)imsmanifest\.xml$/i.test(k); });
-    if (!manifestKey) { show('err', 'This zip does not look like a SCORM package (no imsmanifest.xml inside).'); return; }
+    if (!manifestKey) { show('err', 'This does not look like a SCORM course file. Please export your course as SCORM (a .zip) and try again.'); return; }
 
     var manifestText = fflate.strFromU8(files[manifestKey]);
     var targets = core.collectTargets(names, manifestText, false);
-    if (!targets.length) { show('err', 'No HTML pages found to protect in this package.'); return; }
+    if (!targets.length) { show('err', 'Could not find the course pages inside this file.'); return; }
 
     var injection = core.buildInjection(guardSource, buildConfig());
     var done = [];
@@ -1171,7 +1171,7 @@
     var outName = name.replace(/\.zip$/i, '') + '-protected.zip';
 
     show('ok',
-      '<strong>&#10003; Protected.</strong> Added your chosen security resources to ' + done.length +
+      '<strong>&#10003; Protected.</strong> Added your chosen protections to ' + done.length +
       ' page(s):<ul class="files">' + done.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>' +
       '<a class="dl" href="' + url + '" download="' + outName + '">&#11015; Download ' + outName + '</a>');
   }
