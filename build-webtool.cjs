@@ -33,12 +33,18 @@ const html = `<!doctype html>
   body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 480px at 75% -10%,rgba(56,189,248,.18),transparent 60%),radial-gradient(700px 440px at 5% 0,rgba(79,124,255,.12),transparent 55%),var(--bg)}
   body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse 70% 50% at 50% 0,#000 35%,transparent 80%);mask-image:radial-gradient(ellipse 70% 50% at 50% 0,#000 35%,transparent 80%)}
   a{color:var(--cyan)}
-  .page{max-width:680px;margin:0 auto;padding:40px 20px 70px}
-  .brand{display:flex;align-items:center;gap:11px;margin-bottom:4px}
-  .brand .mark{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 24px rgba(56,189,248,.5)}
-  h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.01em}
-  .sub{color:var(--muted);margin:12px 0 26px;font-size:15.5px;line-height:1.6}
-  .card{background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
+  body{display:flex;flex-direction:column}
+  .appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+    height:56px;padding:0 18px;background:rgba(6,10,22,.75);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
+  .brand .title{font-weight:700;font-size:16px;letter-spacing:-.01em}
+  .appmeta{font-size:12.5px;color:var(--faint)}
+  .appmeta a{color:var(--muted)}
+  .workspace{flex:1;display:flex;justify-content:center;align-items:flex-start;padding:44px 20px 60px}
+  .card{width:100%;max-width:620px;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
+  .card-h{font-size:17px;font-weight:700;margin:0 0 3px}
+  .card-sub{font-size:13.5px;color:var(--muted);margin:0 0 16px}
   .drop{border:2px dashed rgba(125,211,252,.4);border-radius:14px;padding:44px 20px;text-align:center;transition:.15s;cursor:pointer;background:rgba(56,189,248,.04)}
   .drop:hover{border-color:rgba(125,211,252,.7);background:rgba(56,189,248,.08)}
   .drop.hot{border-color:var(--cyan);background:rgba(56,189,248,.14);box-shadow:inset 0 0 40px rgba(56,189,248,.12)}
@@ -73,20 +79,23 @@ const html = `<!doctype html>
 </style>
 </head>
 <body>
-<div class="page">
-  <div class="brand"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><h1>SCORM Guard</h1></div>
-  <p class="sub">Stop an AI from completing a SCORM course for a learner. Drop your course in,
-     choose the protections you want, and download the guarded version &mdash; ready to upload
-     to your LMS. Everything runs on your device; nothing is uploaded anywhere.</p>
+<header class="appbar">
+  <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><span class="title">SCORM Guard</span></div>
+  <div class="appmeta">v${version} &middot; <a href="https://scormguard.com">scormguard.com</a></div>
+</header>
 
+<main class="workspace">
   <div class="card">
+    <h2 class="card-h">Protect a course</h2>
+    <p class="card-sub">Runs on your device &middot; nothing is uploaded.</p>
+
     <div class="drop" id="drop">
       <div class="big">&#128230;</div>
       <p><strong>Drag your SCORM .zip here</strong><br>or click to choose a file</p>
     </div>
     <input type="file" id="file" accept=".zip,application/zip">
 
-    <div class="sec">Protections to add</div>
+    <div class="sec">Protections</div>
     <div id="options"></div>
 
     <details class="soon">
@@ -96,14 +105,7 @@ const html = `<!doctype html>
 
     <div class="result" id="result"></div>
   </div>
-
-  <div class="steps">
-    <b>Then:</b> upload the downloaded <b>&hellip;-protected.zip</b> to your LMS exactly
-    like a normal course. No install, no setup for learners.
-  </div>
-
-  <footer>SCORM Guard v${version} &middot; <a href="https://scormguard.com">scormguard.com</a> &middot; runs entirely in your browser</footer>
-</div>
+</main>
 
 <!-- guard.js source, read as raw text and injected into the course -->
 <script id="sig-guard-source" type="text/plain">${guardSrc}</script>
