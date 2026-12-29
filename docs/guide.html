@@ -3,45 +3,57 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCORM Guard — tester guide &amp; FAQ</title>
+<title>SCORM Guard — guide &amp; FAQ</title>
 <meta name="description" content="How to protect a SCORM course with SCORM Guard, what the protections do, and answers to common questions.">
 <style>
-  :root { --blue:#2563eb; --blue-d:#1d4ed8; --ink:#0f172a; --muted:#64748b; --line:#e5e7eb; }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif; margin:0; color:var(--ink); background:#fff; line-height:1.6; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
-  a { color: var(--blue); }
-  header { background:linear-gradient(180deg,#0f172a,#1e293b); color:#fff; padding:40px 0; }
-  header .brand { display:inline-flex; align-items:center; gap:9px; font-weight:700; opacity:.9; text-decoration:none; color:#fff; }
-  header h1 { font-size:30px; margin:16px 0 4px; }
-  header p { color:#cbd5e1; margin:0; }
-  main { padding: 10px 0 60px; }
-  h2 { font-size:22px; margin:40px 0 12px; padding-top:10px; }
-  h3 { font-size:17px; margin:26px 0 6px; }
-  p, li { color:#1f2937; }
-  .muted { color:var(--muted); }
-  ol.steps { padding-left:0; list-style:none; counter-reset:s; }
-  ol.steps li { counter-increment:s; position:relative; padding:0 0 14px 42px; }
-  ol.steps li::before { content:counter(s); position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; }
-  .opt { border:1px solid var(--line); border-radius:11px; padding:14px 16px; margin:10px 0; }
-  .opt b { display:block; margin-bottom:3px; }
-  .faq { border-top:1px solid var(--line); padding:16px 0; }
-  .faq summary { font-weight:600; cursor:pointer; font-size:16px; }
-  .faq p { margin:10px 0 0; }
-  .note { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:12px 14px; font-size:14px; }
-  .back { display:inline-block; margin:30px 0 0; }
-  code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-size:.92em; }
-  footer { padding:30px 0 50px; text-align:center; color:var(--muted); font-size:13px; border-top:1px solid var(--line); }
+  :root{--bg:#060a16;--panel:#0b1223;--ink:#eaf0fb;--muted:#9aa7c2;--faint:#64718f;--cyan:#38bdf8;--cyan-bright:#7dd3fc;--blue:#4f7cff;--amber:#f9a63a;--line:rgba(255,255,255,.09);--line-soft:rgba(255,255,255,.055)}
+  *{box-sizing:border-box}html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 500px at 70% -10%,rgba(56,189,248,.16),transparent 60%),var(--bg)}
+  a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:780px;margin:0 auto;padding:0 24px}
+  .mono{font-family:ui-monospace,Menlo,monospace}
+  nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(6,10,22,.72);border-bottom:1px solid var(--line-soft)}
+  nav .wrap{max-width:1120px;display:flex;align-items:center;justify-content:space-between;height:66px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff}
+  .logo .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
+  .navlinks{display:flex;gap:26px;font-size:14.5px;color:var(--muted)}.navlinks a{color:var(--muted)}.navlinks a:hover{color:#fff;text-decoration:none}
+  header.hd{padding:56px 0 24px}
+  header.hd .kicker{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+  header.hd h1{font-size:40px;letter-spacing:-.02em;margin:12px 0 6px;font-weight:800}
+  header.hd p{color:var(--muted);margin:0;font-size:17px}
+  main{padding:10px 0 70px}
+  h2{font-size:24px;margin:46px 0 14px;letter-spacing:-.01em}
+  ol.steps{padding-left:0;list-style:none;counter-reset:s}
+  ol.steps li{counter-increment:s;position:relative;padding:0 0 16px 46px}
+  ol.steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:9px;border:1px solid rgba(56,189,248,.3);color:var(--cyan);font-family:ui-monospace,monospace;font-size:13px;display:flex;align-items:center;justify-content:center}
+  .opt{background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.4));border:1px solid var(--line);border-radius:13px;padding:16px 18px;margin:12px 0}
+  .opt b{display:block;margin-bottom:4px;color:#fff}.opt .muted{color:var(--muted)}
+  .faq{border-top:1px solid var(--line-soft);padding:16px 0}
+  .faq summary{font-weight:600;cursor:pointer;font-size:16px;color:#fff}
+  .faq p{margin:10px 0 0;color:var(--muted)}
+  .note{background:rgba(249,166,58,.1);border:1px solid rgba(249,166,58,.3);color:#fcd9a3;border-radius:12px;padding:14px 16px;font-size:14.5px}
+  code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:5px;font-size:.92em}
+  .back{display:inline-block;margin:34px 0 0;color:var(--cyan)}
+  footer{border-top:1px solid var(--line-soft);padding:28px 0 48px;color:var(--faint);font-size:13.5px;text-align:center}
+  footer a{color:var(--muted)}
+  .muted{color:var(--muted)}
 </style>
 </head>
 <body>
 
-<header>
+<nav>
   <div class="wrap">
-    <a class="brand" href="index.html"><span>&#128737;&#65039;</span> SCORM Guard</a>
-    <h1>Tester guide &amp; FAQ</h1>
-    <p class="muted" style="color:#cbd5e1">Everything you need to protect a course and test it.</p>
+    <a class="logo" href="index.html" style="text-decoration:none"><span class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span> SCORM Guard</a>
+    <div class="navlinks"><a href="index.html#how">How it works</a><a href="index.html#protect">Protection</a><a href="index.html#get">Get it</a></div>
+  </div>
+</nav>
+
+<header class="hd">
+  <div class="wrap">
+    <div class="kicker">Guide &amp; FAQ</div>
+    <h1>Everything you need</h1>
+    <p>Protect a course, choose the right options, and test it.</p>
   </div>
 </header>
 
@@ -50,54 +62,34 @@
   <h2>Protect a course in 3 steps</h2>
   <ol class="steps">
     <li><b>Open SCORM Guard.</b> Download the file from the <a href="index.html#get">home page</a> and double-click it, or click &ldquo;Use it in your browser.&rdquo; Either way, everything runs on your own device.</li>
-    <li><b>Drop your SCORM <code>.zip</code>.</b> Drag your exported course in, then tick the security resources you want (see below). It's processed locally — nothing is uploaded.</li>
-    <li><b>Upload the guarded copy.</b> Download the <code>…-protected.zip</code> it gives you and upload it to your LMS exactly like a normal course.</li>
+    <li><b>Drop your SCORM <code>.zip</code>.</b> Drag your exported course in, then tick the security resources you want (below). It's processed locally — nothing is uploaded.</li>
+    <li><b>Upload the guarded copy.</b> Download the <code>…-protected.zip</code> and upload it to your LMS exactly like a normal course.</li>
   </ol>
 
   <h2>Which protections to choose</h2>
-  <div class="opt"><b>AI / Agent detector <span class="muted">(recommended, on by default)</span></b>
-    Watches how the course is being operated and blocks it when it's confident an AI or automation is doing it — then reports the attempt as <b>incomplete</b> to the LMS. Leave this on. (Unchecked, it only monitors and never blocks.)</div>
-  <div class="opt"><b>&ldquo;Are you human?&rdquo; check</b>
-    Shows a quick <i>slide-to-verify</i> gate when the course opens. Good extra friction for automation.
-    <span class="muted">Note: a drag slider can't be completed with a keyboard, so leave this off if some learners rely on assistive technology.</span></div>
-  <div class="opt"><b>Disallow pasting answers</b>
-    Treats pasting into answer fields as not allowed (stricter). Turn on only if your learners shouldn't paste — it may affect people who legitimately copy/paste.</div>
+  <div class="opt"><b>AI / Agent detector <span class="muted">(recommended, on by default)</span></b>Watches how the course is operated and blocks it when it's confident an AI or automation is doing it — then reports the attempt as <b>incomplete</b>. Leave this on. (Unchecked, it only monitors and never blocks.)</div>
+  <div class="opt"><b>&ldquo;Are you human?&rdquo; check</b>Shows a quick <i>slide-to-verify</i> gate when the course opens. <span class="muted">Note: a drag slider can't be completed with a keyboard, so leave this off if some learners rely on assistive technology.</span></div>
+  <div class="opt"><b>Disallow pasting answers</b>Treats pasting into answer fields as not allowed (stricter). Turn on only if your learners shouldn't paste — it may affect people who legitimately copy/paste.</div>
 
   <h2>What a blocked learner sees</h2>
-  <p>If AI is detected, the course is covered by a full-screen message: <i>&ldquo;Automated activity detected. This training must be completed by a person…&rdquo;</i> The only option is <b>Restart training</b>, which resets the attempt to zero and reloads so they start fresh. The attempt is <b>not</b> recorded as complete.</p>
+  <p class="muted">If AI is detected, the course is covered by a full-screen message: <i>&ldquo;Automated activity detected. This training must be completed by a person…&rdquo;</i> The only option is <b style="color:#fff">Restart training</b>, which resets the attempt to zero and reloads so they start fresh. The attempt is <b style="color:#fff">not</b> recorded as complete.</p>
 
   <h2>Test it yourself</h2>
-  <p>Open your protected course normally — it behaves exactly like the original for a real person. The guard only reacts to automated activity, so day-to-day learners won't notice it.</p>
-  <p class="muted">Want to see it trigger? Try driving the course with an AI browser agent, or ask us how to turn on the live score badge for testing.</p>
+  <p class="muted">Open your protected course normally — it behaves exactly like the original for a real person. The guard only reacts to automated activity, so day-to-day learners won't notice it.</p>
 
-  <div class="note" style="margin-top:30px"><b>Honest about limits.</b> Detection is layered and probabilistic — it raises the cost of cheating; it is not a guarantee. A person who copies questions into an AI in a <i>separate</i> window and types the answers themselves is invisible to any in-course tool; stopping that needs randomised/timed question design, not software.</div>
+  <div class="note" style="margin-top:28px"><b>Honest about limits.</b> Detection is layered and probabilistic — it raises the cost of cheating; it is not a guarantee. A person who copies questions into an AI in a <i>separate</i> window and types the answers themselves is invisible to any in-course tool; stopping that needs randomised/timed question design, not software.</div>
 
   <h2>FAQ</h2>
-
-  <details class="faq"><summary>Does SCORM Guard upload my course anywhere?</summary>
-    <p>No. The tool runs entirely in your browser / on your computer. Your course files are never sent to any server — not ours, not anyone's. You can even use it fully offline.</p></details>
-
-  <details class="faq"><summary>Which SCORM versions and LMSs are supported?</summary>
-    <p>SCORM 1.2 and SCORM 2004, detected automatically. It works in any standards-compliant LMS (tested in Docebo). You upload the protected package like any normal course.</p></details>
-
-  <details class="faq"><summary>What happens to a blocked attempt in the LMS?</summary>
-    <p>The guard marks the attempt <b>incomplete</b> (SCORM <code>lesson_status</code> / <code>completion_status</code>) and clears progress, so it isn't recorded as a pass. The learner has to restart and complete it themselves.</p></details>
-
-  <details class="faq"><summary>Could it block a real learner by mistake?</summary>
-    <p>It's tuned to <b>fail open</b> — it only blocks when it's highly confident. Normal clicking, scrolling and typing are fine, and pasting is allowed by default. The one option with an accessibility trade-off is the drag-slider &ldquo;are you human?&rdquo; check, which you can leave off.</p></details>
-
-  <details class="faq"><summary>Can a learner just reload the page to get past it?</summary>
-    <p>Reloading simply re-runs the guard. If an AI is still driving the course, it blocks again. (A technical user digging into browser dev-tools is a different kind of threat and out of scope for an in-course script.)</p></details>
-
-  <details class="faq"><summary>Is it really free? Can I use it at work?</summary>
-    <p>It's a free <b>non-commercial</b> beta — great for evaluating and testing. Using it as part of paid training delivery or a commercial compliance programme needs a separate commercial licence (coming soon). See the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta licence</a>.</p></details>
+  <details class="faq"><summary>Does SCORM Guard upload my course anywhere?</summary><p>No. The tool runs entirely in your browser / on your computer. Your course files are never sent to any server — not ours, not anyone's. You can even use it fully offline.</p></details>
+  <details class="faq"><summary>Which SCORM versions and LMSs are supported?</summary><p>SCORM 1.2 and SCORM 2004, detected automatically. It works in any standards-compliant LMS (tested in Docebo). You upload the protected package like any normal course.</p></details>
+  <details class="faq"><summary>What happens to a blocked attempt in the LMS?</summary><p>The guard marks the attempt <b>incomplete</b> (SCORM <code>lesson_status</code> / <code>completion_status</code>) and clears progress, so it isn't recorded as a pass. The learner has to restart and complete it themselves.</p></details>
+  <details class="faq"><summary>Could it block a real learner by mistake?</summary><p>It's tuned to <b>fail open</b> — it only blocks when highly confident. Normal clicking, scrolling and typing are fine, and pasting is allowed by default. The one option with an accessibility trade-off is the drag-slider &ldquo;are you human?&rdquo; check, which you can leave off.</p></details>
+  <details class="faq"><summary>Can a learner just reload the page to get past it?</summary><p>Reloading simply re-runs the guard. If an AI is still driving the course, it blocks again. (A technical user digging into browser dev-tools is a different kind of threat and out of scope for an in-course script.)</p></details>
+  <details class="faq"><summary>Is it really free? Can I use it at work?</summary><p>It's a free <b>non-commercial</b> beta — great for evaluating and testing. Using it as part of paid training delivery or a commercial compliance programme needs a separate commercial licence (coming soon). See the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta licence</a>.</p></details>
 
   <a class="back" href="index.html">&larr; Back to home</a>
 </main>
 
-<footer>
-  <div class="wrap">SCORM Guard &middot; <a href="https://scormguard.com">scormguard.com</a> &middot; <a href="index.html#get">Get the tool</a> &middot; <a href="https://github.com/leandroSartori/scorm-integrity-guard/issues/new" target="_blank" rel="noopener">Send feedback</a></div>
-</footer>
-
+<footer><div class="wrap">SCORM Guard &middot; <a href="https://scormguard.com">scormguard.com</a> &middot; <a href="index.html#get">Get the tool</a> &middot; <a href="https://github.com/leandroSartori/scorm-integrity-guard/issues/new" target="_blank" rel="noopener">Send feedback</a></div></footer>
 </body>
 </html>

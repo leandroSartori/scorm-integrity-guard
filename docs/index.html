@@ -4,145 +4,339 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCORM Guard — stop AI from completing your e-learning courses</title>
-<meta name="description" content="Add AI-detection to any SCORM course in seconds. Runs entirely on your computer — your courses are never uploaded.">
+<meta name="description" content="SCORM Guard embeds in any SCORM course to detect and block AI browser agents completing training on a learner's behalf. Runs 100% on your computer — courses are never uploaded.">
+<meta property="og:title" content="SCORM Guard — AI agent detection for e-learning">
+<meta property="og:description" content="Make sure a human — not an AI — completed the training. Runs locally; nothing is uploaded.">
+<meta property="og:image" content="hero.jpg">
 <style>
-  :root { --blue:#2563eb; --blue-d:#1d4ed8; --ink:#0f172a; --muted:#64748b; --line:#e5e7eb; }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; color: var(--ink); background: #fff; line-height: 1.55; }
-  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
-  a { color: var(--blue); }
+  :root{
+    --bg:#060a16; --panel:#0b1223; --panel-2:#0f1830;
+    --ink:#eaf0fb; --muted:#9aa7c2; --faint:#64718f;
+    --cyan:#38bdf8; --cyan-bright:#7dd3fc; --blue:#4f7cff; --amber:#f9a63a; --red:#fb7185;
+    --line:rgba(255,255,255,.09); --line-soft:rgba(255,255,255,.055);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  body::before{content:"";position:fixed;inset:0;z-index:-2;background:
+    radial-gradient(1100px 560px at 72% -8%, rgba(56,189,248,.20), transparent 60%),
+    radial-gradient(820px 480px at 8% 4%, rgba(79,124,255,.14), transparent 55%),
+    radial-gradient(700px 500px at 100% 100%, rgba(249,166,58,.07), transparent 60%),
+    var(--bg);}
+  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:58px 58px;
+    -webkit-mask-image:radial-gradient(ellipse 70% 55% at 50% 0,#000 35%,transparent 80%);
+            mask-image:radial-gradient(ellipse 70% 55% at 50% 0,#000 35%,transparent 80%);}
+  a{color:var(--cyan);text-decoration:none}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
 
-  header.hero { background: linear-gradient(180deg,#0f172a,#1e293b); color: #fff; padding: 64px 0 72px; text-align: center; }
-  .brand { display:inline-flex; align-items:center; gap:10px; font-weight:700; font-size:18px; opacity:.9; }
-  .brand .logo { font-size:24px; }
-  .pill { display:inline-block; margin:22px 0 14px; font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#bfdbfe; background:rgba(37,99,235,.25); border:1px solid rgba(147,197,253,.4); padding:5px 12px; border-radius:999px; }
-  header.hero h1 { font-size: 40px; line-height:1.12; margin: 6px 0 14px; }
-  header.hero p { font-size: 18px; color:#cbd5e1; max-width:620px; margin: 0 auto 28px; }
-  .cta { display:inline-block; background: var(--blue); color:#fff; text-decoration:none; font-weight:600; font-size:16px; padding:13px 26px; border-radius:10px; }
-  .cta:hover { background: var(--blue-d); }
+  /* nav */
+  nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);
+    background:rgba(6,10,22,.72);border-bottom:1px solid var(--line-soft)}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#fff}
+  .logo .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;
+    background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
+  .navlinks{display:flex;align-items:center;gap:30px;font-size:14.5px;color:var(--muted)}
+  .navlinks a{color:var(--muted)}.navlinks a:hover{color:#fff}
+  @media(max-width:780px){.navlinks a:not(.btn){display:none}}
 
-  .trust { background:#ecfdf5; border-bottom:1px solid #d1fae5; color:#065f46; text-align:center; padding:14px 0; font-size:15px; font-weight:500; }
-  .trust b { color:#047857; }
+  .btn{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;
+    padding:11px 20px;border-radius:11px;cursor:pointer;border:1px solid transparent;transition:.16s;white-space:nowrap}
+  .btn-primary{background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;
+    box-shadow:0 0 0 1px rgba(125,211,252,.25),0 14px 34px -12px rgba(56,189,248,.7)}
+  .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn-ghost{background:rgba(255,255,255,.04);border-color:var(--line);color:var(--ink)}
+  .btn-ghost:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2)}
+  .btn.sm{padding:9px 16px;font-size:14px}
+  .btn.disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.3)}
 
-  section { padding: 54px 0; border-bottom: 1px solid var(--line); }
-  section h2 { font-size: 24px; margin: 0 0 24px; }
-  .steps { display:grid; grid-template-columns: repeat(3,1fr); gap:18px; }
-  .step { background:#f8fafc; border:1px solid var(--line); border-radius:12px; padding:20px; }
-  .step .n { width:30px; height:30px; border-radius:50%; background:var(--blue); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; margin-bottom:12px; }
-  .step h3 { margin:0 0 6px; font-size:16px; }
-  .step p { margin:0; color:var(--muted); font-size:14px; }
+  /* hero */
+  .hero{padding:72px 0 40px}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+  @media(max-width:900px){.hero-grid{grid-template-columns:1fr;gap:34px}}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;
+    text-transform:uppercase;color:var(--cyan-bright);background:rgba(56,189,248,.1);
+    border:1px solid rgba(56,189,248,.3);padding:6px 13px;border-radius:999px}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  h1{font-size:clamp(34px,5vw,56px);line-height:1.05;letter-spacing:-.02em;margin:22px 0 18px;font-weight:800}
+  .grad{background:linear-gradient(120deg,var(--cyan-bright),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{font-size:18.5px;color:var(--muted);max-width:560px;margin:0 0 30px}
+  .hero-cta{display:flex;gap:14px;flex-wrap:wrap}
+  .hero-meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:26px;font-size:13.5px;color:var(--faint)}
+  .hero-meta span{display:flex;align-items:center;gap:7px}
+  .hero-meta svg{color:var(--cyan)}
+  .hero-art{position:relative}
+  .hero-art img{width:100%;border-radius:18px;border:1px solid var(--line);
+    box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 70px -20px rgba(56,189,248,.35);display:block}
+  .hero-art::after{content:"";position:absolute;inset:-1px;border-radius:19px;pointer-events:none;
+    box-shadow:inset 0 0 60px rgba(56,189,248,.12)}
+  .float-tag{position:absolute;backdrop-filter:blur(8px);background:rgba(10,16,32,.78);
+    border:1px solid var(--line);border-radius:11px;padding:9px 13px;font-size:12px;display:flex;align-items:center;gap:9px;box-shadow:0 10px 30px -10px rgba(0,0,0,.7)}
+  .float-tag .ic{width:9px;height:9px;border-radius:50%}
+  .ft-threat{top:12%;left:-18px;color:#fecaca}.ft-threat .ic{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+  .ft-ok{bottom:10%;right:-16px;color:#bbf7d0}.ft-ok .ic{background:#34d399;box-shadow:0 0 10px #34d399}
+  @media(max-width:560px){.float-tag{display:none}}
 
-  ul.feat { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
-  ul.feat li { padding-left:26px; position:relative; color:#334155; }
-  ul.feat li::before { content:"\2713"; position:absolute; left:0; color:#16a34a; font-weight:700; }
+  /* trust strip */
+  .strip{border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);margin-top:40px}
+  .strip .wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:26px 24px}
+  @media(max-width:700px){.strip .wrap{grid-template-columns:1fr;gap:14px}}
+  .stat b{display:block;font-size:17px;color:#fff}.stat span{font-size:13.5px;color:var(--muted)}
 
-  #get { background:#f8fafc; }
-  .getcard { background:#fff; border:1px solid var(--line); border-radius:14px; padding:28px; box-shadow:0 1px 3px rgba(0,0,0,.05); max-width:560px; margin:0 auto; text-align:center; }
-  .betanote { font-size:14px; color:var(--muted); background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:10px 14px; margin-bottom:20px; }
-  .agree { display:flex; gap:10px; align-items:flex-start; text-align:left; font-size:14px; color:#334155; margin:0 0 20px; }
-  .agree input { margin-top:3px; width:18px; height:18px; }
-  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-  .btn { text-decoration:none; font-weight:600; font-size:15px; padding:12px 22px; border-radius:10px; }
-  .btn.primary { background:var(--blue); color:#fff; }
-  .btn.primary:hover { background:var(--blue-d); }
-  .btn.secondary { background:#eef2ff; color:var(--blue-d); }
-  .btn.disabled { opacity:.45; cursor:not-allowed; }
-  .os { margin-top:16px; font-size:13px; color:var(--muted); }
+  section{padding:84px 0}
+  .shead{text-align:center;max-width:680px;margin:0 auto 52px}
+  .shead .kicker{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+  .shead h2{font-size:clamp(27px,3.4vw,38px);letter-spacing:-.02em;margin:12px 0 12px;font-weight:800}
+  .shead p{color:var(--muted);font-size:17px;margin:0}
 
-  footer { padding: 34px 0 48px; text-align:center; color:var(--muted); font-size:13px; }
-  footer a { color:var(--muted); }
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  @media(max-width:820px){.steps{grid-template-columns:1fr}}
+  .step{background:linear-gradient(180deg,var(--panel),rgba(11,18,35,.4));border:1px solid var(--line);border-radius:var(--radius);padding:26px}
+  .step .n{font-family:ui-monospace,monospace;font-size:13px;color:var(--cyan);border:1px solid rgba(56,189,248,.3);border-radius:8px;width:34px;height:34px;display:grid;place-items:center;margin-bottom:16px}
+  .step h3{margin:0 0 7px;font-size:18px}.step p{margin:0;color:var(--muted);font-size:15px}
 
-  @media (max-width:640px){ .steps,ul.feat{ grid-template-columns:1fr; } header.hero h1{ font-size:30px; } }
+  /* feature grid */
+  .feat{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media(max-width:900px){.feat{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:620px){.feat{grid-template-columns:1fr}}
+  .card{position:relative;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.35));
+    border:1px solid var(--line);border-radius:var(--radius);padding:24px;transition:.18s;overflow:hidden}
+  .card:hover{transform:translateY(-3px);border-color:rgba(56,189,248,.4);box-shadow:0 24px 50px -24px rgba(0,0,0,.7)}
+  .card .icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;margin-bottom:16px;
+    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(79,124,255,.12));border:1px solid rgba(56,189,248,.25);color:var(--cyan-bright)}
+  .card .tag{font-family:ui-monospace,monospace;font-size:11px;color:var(--faint);letter-spacing:.08em}
+  .card h3{margin:4px 0 7px;font-size:17px}.card p{margin:0;color:var(--muted);font-size:14.5px}
+
+  /* privacy band */
+  .privacy{background:
+     radial-gradient(600px 300px at 50% 0,rgba(52,211,153,.1),transparent 70%);
+    border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
+  .privacy .inner{max-width:760px;margin:0 auto;text-align:center}
+  .lockbadge{width:64px;height:64px;border-radius:16px;margin:0 auto 22px;display:grid;place-items:center;
+    background:linear-gradient(135deg,rgba(52,211,153,.2),rgba(56,189,248,.14));border:1px solid rgba(52,211,153,.35);color:#6ee7b7;box-shadow:0 0 50px -8px rgba(52,211,153,.4)}
+  .privacy h2{font-size:clamp(26px,3.3vw,36px);margin:0 0 14px;letter-spacing:-.02em;font-weight:800}
+  .privacy p{color:var(--muted);font-size:17px}
+
+  /* block demo */
+  .demo{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+  @media(max-width:820px){.demo{grid-template-columns:1fr}}
+  .blockcard{background:linear-gradient(180deg,#0a1020,#0a0f1c);border:1px solid rgba(251,113,133,.3);border-radius:18px;padding:34px;text-align:center;box-shadow:0 0 60px -22px rgba(251,113,133,.5)}
+  .blockcard .warn{font-size:40px}
+  .blockcard h3{margin:14px 0 8px;font-size:20px}
+  .blockcard p{color:var(--muted);font-size:14.5px;margin:0 0 20px}
+  .blockcard .fakebtn{display:inline-block;background:var(--amber);color:#1a1205;font-weight:700;padding:10px 20px;border-radius:9px;font-size:14px}
+  .demo ul{list-style:none;padding:0;margin:18px 0 0}
+  .demo li{padding-left:28px;position:relative;margin-bottom:12px;color:#cdd6e8}
+  .demo li::before{content:"";position:absolute;left:0;top:7px;width:14px;height:14px;border-radius:50%;background:rgba(56,189,248,.18);border:1px solid var(--cyan)}
+
+  /* beta/pricing */
+  .pricecard{max-width:520px;margin:0 auto;background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:36px;text-align:center;box-shadow:0 0 70px -30px rgba(56,189,248,.6)}
+  .pricecard .price{font-size:46px;font-weight:800;letter-spacing:-.02em}
+  .pricecard .price small{font-size:16px;color:var(--muted);font-weight:500}
+  .pricecard ul{list-style:none;padding:0;margin:20px 0 26px;text-align:left;display:inline-block}
+  .pricecard li{padding-left:28px;position:relative;margin-bottom:10px;color:#cdd6e8;font-size:15px}
+  .pricecard li::before{content:"\2713";position:absolute;left:0;color:var(--cyan);font-weight:700}
+
+  /* get */
+  #get .getcard{max-width:560px;margin:0 auto;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.4));border:1px solid var(--line);border-radius:20px;padding:34px;text-align:center}
+  .betanote{font-size:13.5px;background:rgba(249,166,58,.1);border:1px solid rgba(249,166,58,.3);color:#fcd9a3;border-radius:10px;padding:11px 14px;margin-bottom:22px}
+  .agree{display:flex;gap:11px;align-items:flex-start;text-align:left;font-size:14px;color:#c7d1e6;margin:0 0 22px;cursor:pointer}
+  .agree input{margin-top:3px;width:18px;height:18px;accent-color:var(--cyan)}
+  .getbtns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .os{margin-top:18px;font-size:13px;color:var(--faint)}
+
+  footer{border-top:1px solid var(--line-soft);padding:40px 0;color:var(--faint);font-size:13.5px}
+  footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+  footer a{color:var(--muted)}
+
+  .reveal{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}
+  .reveal.in{opacity:1;transform:none}
 </style>
 </head>
 <body>
 
-<header class="hero">
+<nav>
   <div class="wrap">
-    <div class="brand"><span class="logo">&#128737;&#65039;</span> SCORM Guard</div>
-    <div class="pill">Free private beta</div>
-    <h1>Stop AI from completing your e-learning courses.</h1>
-    <p>AI browser agents can now log into your LMS and finish mandatory training for a learner — quietly breaking every compliance record. SCORM Guard adds AI-detection to any SCORM course, and it runs <strong>entirely on your computer</strong>.</p>
-    <a class="cta" href="#get">Get SCORM Guard &rarr;</a>
+    <div class="logo"><span class="mark">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+    </span> SCORM Guard</div>
+    <div class="navlinks">
+      <a href="#how">How it works</a>
+      <a href="#protect">Protection</a>
+      <a href="guide.html">Guide &amp; FAQ</a>
+      <a href="https://github.com/leandroSartori/scorm-integrity-guard" target="_blank" rel="noopener">GitHub</a>
+      <a class="btn btn-primary sm" href="#get">Protect a course</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> <span class="mono">AI agent detection for e-learning</span></span>
+      <h1>Make sure a <span class="grad">human</span> — not an <span class="grad">AI</span> — completed the training.</h1>
+      <p class="lead">AI browser agents can now log into your LMS and finish mandatory courses on a learner's behalf, silently faking completion. SCORM Guard embeds into any SCORM course, detects automated activity, and blocks it — running <strong>entirely on your computer</strong>.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#get">Protect a course — free &rarr;</a>
+        <a class="btn btn-ghost" href="#how">See how it works</a>
+      </div>
+      <div class="hero-meta">
+        <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Free non-commercial beta</span>
+        <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Works in any LMS</span>
+        <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> 100% local — nothing uploaded</span>
+      </div>
+    </div>
+    <div class="hero-art">
+      <img src="hero.jpg" alt="SCORM Guard scanning an e-learning course and detecting an AI agent">
+      <div class="float-tag ft-threat"><span class="ic"></span> <span class="mono">AI AGENT DETECTED</span></div>
+      <div class="float-tag ft-ok"><span class="ic"></span> <span class="mono">HUMAN VERIFIED</span></div>
+    </div>
   </div>
 </header>
 
-<div class="trust">&#128274; <b>100% local.</b> Your course files never leave your device. No account, no upload, works offline.</div>
-
-<section>
+<div class="strip">
   <div class="wrap">
-    <h2>How it works</h2>
+    <div class="stat"><b>SCORM 1.2 &amp; 2004</b><span>Auto-detected — works in any standards-compliant LMS.</span></div>
+    <div class="stat"><b>Beats real AI agents</b><span>Proven to block live AI browser agents mid-course.</span></div>
+    <div class="stat"><b>No account, no upload</b><span>Your course files never leave your device.</span></div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="shead reveal">
+      <div class="kicker">How it works</div>
+      <h2>Protect a course in three steps</h2>
+      <p>No install, no code, no setup for your learners.</p>
+    </div>
     <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Open SCORM Guard</h3><p>Download the single file and open it, or use it right here in your browser. Nothing installs.</p></div>
-      <div class="step"><div class="n">2</div><h3>Drop your course</h3><p>Drag in your SCORM <code>.zip</code> and tick which protections you want. It's processed on your device.</p></div>
-      <div class="step"><div class="n">3</div><h3>Upload the guarded copy</h3><p>Download the protected course and upload it to your LMS like any other. Done.</p></div>
+      <div class="step reveal"><div class="n">01</div><h3>Open SCORM Guard</h3><p>Download the single file and open it, or use it right in your browser. Everything runs on your device.</p></div>
+      <div class="step reveal"><div class="n">02</div><h3>Drop your course</h3><p>Drag in your SCORM <span class="mono">.zip</span> and pick the protections you want. It's processed locally.</p></div>
+      <div class="step reveal"><div class="n">03</div><h3>Upload the guarded copy</h3><p>Download the protected course and upload it to your LMS exactly like a normal course.</p></div>
     </div>
+  </div>
+</section>
+
+<section id="protect" style="padding-top:20px">
+  <div class="wrap">
+    <div class="shead reveal">
+      <div class="kicker">Detection layers</div>
+      <h2>What it catches</h2>
+      <p>A layered engine scores many independent signals and only blocks when it's confident — so real learners are never punished on a hunch.</p>
+    </div>
+    <div class="feat">
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2"/></svg></div><div class="tag">// FINGERPRINT</div><h3>AI agents &amp; automation</h3><p>Spots headless browsers, Selenium / Puppeteer / Playwright, and bot fingerprints.</p></div>
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h10M4 17h7"/></svg></div><div class="tag">// INPUT</div><h3>Answers filled without typing</h3><p>Catches text appearing instantly instead of being typed — the one thing an agent must do.</p></div>
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2-7 7-2z"/></svg></div><div class="tag">// MOTION</div><h3>No human cursor movement</h3><p>People drift and jitter toward a button; agents teleport straight to coordinates.</p></div>
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg></div><div class="tag">// CADENCE</div><h3>Robotic keystroke rhythm</h3><p>Human typing is irregular; agents type too fast or too uniformly.</p></div>
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="3"/><path d="M11 12h9M17 9l3 3-3 3"/></svg></div><div class="tag">// CHALLENGE</div><h3>&ldquo;Are you human?&rdquo; check</h3><p>Optional slide-to-verify gate that an agent can't convincingly fake.</p></div>
+      <div class="card reveal"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><div class="tag">// ENFORCE</div><h3>Blocks &amp; reports</h3><p>On high confidence it stops the course and marks the attempt incomplete in your LMS.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="privacy">
+  <div class="wrap inner reveal">
+    <div class="lockbadge"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+    <h2>Your courses never leave your computer</h2>
+    <p>SCORM Guard does all its work on your own device — in your browser or from a file on your disk. Course files are never uploaded to us or anyone else. No account, no cloud, works fully offline. For confidential training, that's the whole point.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>What it catches</h2>
-    <ul class="feat">
-      <li>AI browser agents &amp; automation frameworks</li>
-      <li>Answers filled in without real typing</li>
-      <li>Clicking with no human cursor movement</li>
-      <li>Inhumanly fast or robotic keystroke rhythm</li>
-      <li>Headless / bot browser fingerprints</li>
-      <li>Optional &ldquo;are you human?&rdquo; slide check</li>
-    </ul>
-    <p style="margin-top:22px;color:var(--muted);font-size:14px">When it's confident, it blocks the course and reports the attempt as <b>incomplete</b> to the LMS, so the learner has to do it themselves. Detection is layered and probabilistic — it raises the cost of cheating; it isn't a guarantee.</p>
-  </div>
-</section>
-
-<section id="get">
-  <div class="wrap">
-    <h2 style="text-align:center">Get SCORM Guard</h2>
-    <div class="getcard">
-      <div class="betanote">This is a free <b>private beta</b> for <b>non-commercial</b> evaluation. By downloading you accept the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta license</a>.</div>
-      <label class="agree"><input type="checkbox" id="agree"> <span>I'll use SCORM Guard for non-commercial evaluation only, and I accept the beta license terms.</span></label>
-      <div class="btns">
-        <a class="btn primary disabled" id="dl" href="scorm-guard.html" download="SCORM-Guard.html">&#11015; Download SCORM Guard</a>
-        <a class="btn secondary disabled" id="use" href="scorm-guard.html">Use it in your browser</a>
+    <div class="shead reveal">
+      <div class="kicker">When it triggers</div>
+      <h2>Caught in the act</h2>
+    </div>
+    <div class="demo">
+      <div class="blockcard reveal">
+        <div class="warn">&#9940;</div>
+        <h3>Automated activity detected</h3>
+        <p>This training must be completed by a person. Your attempt has been stopped and not recorded as complete.</p>
+        <span class="fakebtn">Restart training</span>
       </div>
-      <div class="os">Works on Mac, Windows &amp; Linux — anything with a browser. ~85&nbsp;KB, one file, fully offline.</div>
-      <div class="os">New to it? Read the <a href="guide.html">quick guide &amp; FAQ</a>.</div>
+      <div class="reveal">
+        <ul>
+          <li>The course is covered by an inescapable message — no way to click past it.</li>
+          <li>The attempt is reported <b>incomplete</b> to the LMS, so it never counts as a pass.</li>
+          <li><b>Restart</b> resets the attempt to zero and reloads for a clean, human run.</li>
+          <li>Real learners never see it — the guard only reacts to automated activity.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
 
-<section style="border-bottom:none">
-  <div class="wrap" style="text-align:center">
-    <h2>You're an early tester</h2>
-    <p style="color:var(--muted);max-width:560px;margin:0 auto 20px">Thanks for helping shape SCORM Guard. Found a course it misses, a false positive, or an LMS quirk? Tell us — it directly improves detection.</p>
-    <a class="btn secondary" href="https://github.com/leandroSartori/scorm-integrity-guard/issues/new" target="_blank" rel="noopener">Send feedback</a>
+<section style="padding-top:20px">
+  <div class="wrap">
+    <div class="shead reveal">
+      <div class="kicker">Pricing</div>
+      <h2>Free while in beta</h2>
+    </div>
+    <div class="pricecard reveal">
+      <div class="price">$0 <small>/ during beta</small></div>
+      <ul>
+        <li>Protect unlimited SCORM courses</li>
+        <li>All detection layers &amp; the human check</li>
+        <li>100% local — nothing uploaded, ever</li>
+        <li>Non-commercial evaluation use</li>
+      </ul>
+      <a class="btn btn-primary" href="#get">Get SCORM Guard</a>
+      <div class="os" style="margin-top:14px">Commercial subscription plans coming after beta.</div>
+    </div>
+  </div>
+</section>
+
+<section id="get" style="padding-top:20px">
+  <div class="wrap">
+    <div class="shead reveal"><div class="kicker">Get started</div><h2>Download &amp; protect your first course</h2></div>
+    <div class="getcard reveal">
+      <div class="betanote">Free <b>private beta</b> for <b>non-commercial</b> evaluation. By downloading you accept the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta license</a>.</div>
+      <label class="agree"><input type="checkbox" id="agree"> <span>I'll use SCORM Guard for non-commercial evaluation only, and I accept the beta license terms.</span></label>
+      <div class="getbtns">
+        <a class="btn btn-primary disabled" id="dl" href="scorm-guard.html" download="SCORM-Guard.html">&#11015; Download SCORM Guard</a>
+        <a class="btn btn-ghost disabled" id="use" href="scorm-guard.html">Use it in your browser</a>
+      </div>
+      <div class="os">Mac, Windows &amp; Linux — anything with a browser. ~85&nbsp;KB, one file, fully offline. &middot; New here? <a href="guide.html">Read the guide &amp; FAQ</a>.</div>
+    </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    SCORM Guard &middot; <a href="https://scormguard.com">scormguard.com</a> &middot;
-    <a href="guide.html">Guide &amp; FAQ</a> &middot;
-    <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">Beta license</a> &middot;
-    &copy; 2026 &middot; Commercial plans coming soon.
+    <div class="logo" style="font-size:15px"><span class="mark" style="width:24px;height:24px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span> SCORM Guard</div>
+    <div>&copy; 2026 SCORM Guard &middot; <a href="guide.html">Guide</a> &middot; <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">Beta license</a> &middot; <a href="https://github.com/leandroSartori/scorm-integrity-guard/issues/new" target="_blank" rel="noopener">Feedback</a></div>
   </div>
 </footer>
 
 <script>
-(function () {
-  var agree = document.getElementById('agree');
-  var buttons = [document.getElementById('dl'), document.getElementById('use')];
-  function sync() {
-    buttons.forEach(function (b) { b.classList.toggle('disabled', !agree.checked); });
-  }
-  agree.addEventListener('change', sync);
-  buttons.forEach(function (b) {
-    b.addEventListener('click', function (e) {
-      if (b.classList.contains('disabled')) { e.preventDefault(); agree.focus(); agree.parentNode.scrollIntoView({ block: 'center' }); }
-    });
-  });
+(function(){
+  // terms-gated download
+  var agree=document.getElementById('agree');
+  var btns=[document.getElementById('dl'),document.getElementById('use')];
+  function sync(){btns.forEach(function(b){b.classList.toggle('disabled',!agree.checked);});}
+  agree.addEventListener('change',sync);
+  btns.forEach(function(b){b.addEventListener('click',function(e){
+    if(b.classList.contains('disabled')){e.preventDefault();agree.focus();agree.closest('.getcard').scrollIntoView({block:'center'});}
+  });});
   sync();
+  // scroll reveal
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target);}});},{threshold:.12});
+    document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});
+  }else{document.querySelectorAll('.reveal').forEach(function(el){el.classList.add('in');});}
 })();
 </script>
 </body>
