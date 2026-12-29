@@ -443,6 +443,9 @@
 
 <script>
 (function(){
+  // logo / name -> smooth scroll back to top
+  var logo=document.querySelector('nav .logo');
+  if(logo) logo.addEventListener('click',function(e){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});});
   // terms-gated download
   var agree=document.getElementById('agree');
   var btns=[document.getElementById('dl'),document.getElementById('use')];
