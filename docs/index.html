@@ -46,7 +46,7 @@
   .logo .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;
     background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
   .navlinks{display:flex;align-items:center;gap:30px;font-size:14.5px;color:var(--muted)}
-  .navlinks a{color:var(--muted)}.navlinks a:hover{color:#fff}
+  .navlinks a:not(.btn){color:var(--muted)}.navlinks a:not(.btn):hover{color:#fff}
   @media(max-width:780px){.navlinks a:not(.btn){display:none}}
 
   .btn{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;
