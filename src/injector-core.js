@@ -22,7 +22,7 @@
     return (
       '\n<!--' + MARKER + ' v' + guardVersion(guardSource) + '-->\n' +
       '<script>window.__SCORM_GUARD_CONFIG=' + JSON.stringify(cfg) + ';<\/script>\n' +
-      '<script>/*! SCORM Integrity Guard */\n' + guardSource + '\n<\/script>\n'
+      '<script>/*! SCORM Guard */\n' + guardSource + '\n<\/script>\n'
     );
   }
 

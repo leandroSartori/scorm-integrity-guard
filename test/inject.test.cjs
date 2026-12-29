@@ -57,7 +57,7 @@ test('default mode injects into every HTML page and preserves other files', () =
   const idx = strFromU8(files['index.html']);
   assert.ok(idx.indexOf('SIG-INJECTED') !== -1);
   assert.ok(idx.indexOf('__SCORM_GUARD_CONFIG') !== -1);
-  assert.ok(idx.indexOf('SCORM Integrity Guard') !== -1);
+  assert.ok(idx.indexOf('SCORM Guard') !== -1);
   assert.ok(idx.indexOf('function createGuard') !== -1, 'guard source not inlined');
   // config carries mode
   assert.ok(/__SCORM_GUARD_CONFIG=\{"mode":"block"\}/.test(idx));

@@ -1,6 +1,6 @@
 /*!
- * SCORM Integrity Guard  (guard.js)
- * ---------------------------------
+ * SCORM Guard  (guard.js)
+ * -----------------------
  * A single self-contained script you embed into a SCORM course. It watches for
  * signs that the course is being driven by an AI browser agent / automation
  * rather than a human, and — only when it is *confident* — blocks the course
@@ -25,7 +25,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.4.0';
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -52,6 +52,7 @@
       maxUniformCoV: 0.12,    // interval variation below this = robotic cadence
       window: 25              // rolling window of recent keystrokes
     },
+    pastePolicy: 'allow',     // 'allow' (paste is human, low weight) | 'block' (disallow pasting answers)
     groups: {                 // toggle whole detector families
       automation: true,
       environment: true,
@@ -307,7 +308,7 @@
   // Behavioural tracker — continuous. Human input is noisy; agents are not.
   // Events are fed in via handleEvent() so this is testable without a DOM.
   // ---------------------------------------------------------------------------
-  function BehavioralTracker(onChange, typingCfg) {
+  function BehavioralTracker(onChange, typingCfg, pastePolicy) {
     this.onChange = onChange;
     this.active = {};             // id -> signal (sticky once set)
     this.mouseMoves = 0;
@@ -315,6 +316,7 @@
     this.lastPasteAt = 0;
     this.keyTimes = [];           // recent printable-key timestamps
     this.typingCfg = typingCfg || { minSamples: 8, minHumanIntervalMs: 30, maxUniformCoV: 0.12, window: 25 };
+    this.pastePolicy = pastePolicy || 'allow';
     this.firstInteractionAt = 0;
     this.startedAt = Date.now();
   }
@@ -375,7 +377,11 @@
       case 'paste':
         this.lastPasteAt = now;
         if (isFormField(evt.target)) {
-          this._set(sig('paste-field', 'Pasted into an answer field', 'behavioral', 0.4));
+          if (this.pastePolicy === 'block') {
+            this._set(sig('paste-blocked', 'Pasting into answers is not allowed', 'behavioral', 0.9));
+          } else {
+            this._set(sig('paste-field', 'Pasted into an answer field', 'behavioral', 0.4));
+          }
         }
         break;
 
@@ -812,10 +818,10 @@
 
       // 4. Behavioural monitoring.
       if (config.groups.behavioral !== false && env.document && env.document.addEventListener) {
-        tracker = new BehavioralTracker(evaluate, config.typing);
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy);
         wireDomEvents(env.document, tracker);
       } else if (config.groups.behavioral !== false) {
-        tracker = new BehavioralTracker(evaluate, config.typing); // headless/test: feed manually
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy); // headless/test: feed manually
       }
 
       // 5. First evaluation (static signals can block immediately).
@@ -826,7 +832,7 @@
       if (config.debug || config.debugBadge) {
         try {
           if (env.window && env.window.console) {
-            env.window.console.log('%c● SCORM Integrity Guard v' + VERSION + ' running',
+            env.window.console.log('%c● SCORM Guard v' + VERSION + ' running',
               'background:#111;color:#4ade80;padding:3px 8px;border-radius:4px;font-weight:bold');
           }
         } catch (e) {}

@@ -17,15 +17,16 @@ const guard = fs.readFileSync(path.join(__dirname, '..', 'src', 'guard.js'), 'ut
 // Matches a whole previously-injected block: the marker comment, the config
 // script, and the guard script (guard source has no closing tag, so the first
 // closing tag after its banner is its own).
-const OLD_BLOCK = /\n?<!--SIG-INJECTED[\s\S]*?\/\*! SCORM Integrity Guard \*\/[\s\S]*?<\/script>\s*/ig;
+const OLD_BLOCK = /\n?<!--SIG-INJECTED[\s\S]*?\/\*! SCORM (?:Integrity )?Guard \*\/[\s\S]*?<\/script>\s*/ig;
 
 const args = process.argv.slice(2);
-const flags = { mode: 'block', badge: false, humanCheck: false };
+const flags = { mode: 'block', badge: false, humanCheck: false, noPaste: false };
 let input = null, output = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--badge') flags.badge = true;
   else if (a === '--human-check') flags.humanCheck = true;
+  else if (a === '--no-paste') flags.noPaste = true;
   else if (a === '--mode') flags.mode = args[++i];
   else if (!input) input = a;
   else if (!output) output = a;
@@ -42,6 +43,7 @@ const targets = core.collectTargets(names, manifestText, false);
 const cfg = { mode: flags.mode };
 if (flags.badge) cfg.debugBadge = true;
 if (flags.humanCheck) cfg.humanCheck = { enabled: true };
+if (flags.noPaste) cfg.pastePolicy = 'block';
 const injection = core.buildInjection(guard, cfg);
 
 let stripped = 0, injected = 0;

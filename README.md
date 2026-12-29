@@ -1,4 +1,4 @@
-# SCORM Integrity Guard
+# SCORM Guard
 
 A self-contained script you embed into a SCORM e-learning course to detect when
 the course is being driven by an **AI browser agent / automation** instead of a

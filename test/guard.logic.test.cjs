@@ -124,6 +124,17 @@ test('human paste is NOT flagged as programmatic-fill', () => {
   assert.ok(ids.indexOf('programmatic-fill') === -1, 'human paste wrongly flagged');
   assert.ok(ids.indexOf('paste-field') !== -1);
 });
+test('pastePolicy "allow" (default): a paste is low-weight, never blocks', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'paste', isTrusted: true, target: { tagName: 'TEXTAREA' } });
+  assert.ok(SIG.combineScore(t.signals()) < 0.85);
+});
+test('pastePolicy "block": pasting an answer is flagged and blocks', () => {
+  const t = new SIG.BehavioralTracker(null, undefined, 'block');
+  t.handleEvent({ type: 'paste', isTrusted: true, target: { tagName: 'TEXTAREA' } });
+  assert.ok(t.signals().some(s => s.id === 'paste-blocked'));
+  assert.ok(SIG.combineScore(t.signals()) >= 0.85);
+});
 test('click with no cursor movement is flagged', () => {
   const t = new SIG.BehavioralTracker();
   t.handleEvent({ type: 'click', isTrusted: true, target: { tagName: 'BUTTON' } });

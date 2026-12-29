@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * SCORM Integrity Guard — injector
+ * SCORM Guard — injector
  * --------------------------------
  * Embeds guard.js into an existing SCORM package so it runs in the background
  * inside any LMS. It does NOT change how the course works; it only adds the
@@ -84,7 +84,7 @@ if (require.main === module) {
   try {
     const { output, report } = injectIntoZip(fs.readFileSync(input), opts);
     fs.writeFileSync(out, output);
-    console.log('SCORM Integrity Guard v' + report.version + ' — mode: ' + report.mode);
+    console.log('SCORM Guard v' + report.version + ' — mode: ' + report.mode);
     console.log('Injected into ' + report.targets.length + ' of ' + report.totalHtml + ' HTML page(s):');
     report.targets.forEach(t => console.log('  + ' + t));
     report.skipped.forEach(s => console.log('  - skipped ' + s.name + ' (' + s.reason + ')'));

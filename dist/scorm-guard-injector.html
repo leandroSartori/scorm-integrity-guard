@@ -3,23 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCORM Integrity Guard — protect a course</title>
+<title>SCORM Guard — protect a course from AI completion</title>
 <style>
   :root { --blue:#2563eb; --ink:#111827; --muted:#6b7280; }
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f3f4f6; color: var(--ink); }
   .page { max-width: 680px; margin: 0 auto; padding: 32px 20px 60px; }
-  h1 { font-size: 24px; margin: 0 0 6px; }
-  .sub { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand .logo { font-size:26px; }
+  h1 { font-size: 24px; margin: 0; }
+  .sub { color: var(--muted); margin: 10px 0 26px; font-size: 15px; }
   .card { background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .drop { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 44px 20px; text-align: center; transition: .15s; cursor: pointer; background: #fafafa; }
+  .drop { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 40px 20px; text-align: center; transition: .15s; cursor: pointer; background: #fafafa; }
   .drop.hot { border-color: var(--blue); background: #eff6ff; }
   .drop .big { font-size: 40px; }
   .drop p { margin: 10px 0 0; color: var(--muted); }
   .drop strong { color: var(--ink); }
   input[type=file] { display: none; }
-  .opts { display: flex; align-items: center; gap: 10px; margin: 18px 2px 0; font-size: 14px; color: var(--muted); }
-  select { font: inherit; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 7px; }
+  .sec { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid #e5e7eb; border-radius: 11px; margin-bottom: 10px; cursor: pointer; transition: .12s; }
+  .opt:hover { border-color: #c7d2fe; background: #fafbff; }
+  .opt input { margin-top: 3px; width: 18px; height: 18px; flex: 0 0 auto; }
+  .opt-body { display: flex; flex-direction: column; gap: 3px; }
+  .opt-title { font-weight: 600; font-size: 15px; }
+  .opt-desc { font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .tag { font-style: normal; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #e0e7ff; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+  .opt.testing { border-style: dashed; }
+  .soon { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .soon summary { cursor: pointer; }
+  .soon ul { margin: 8px 0 0; padding-left: 18px; }
+  .soon li { opacity: .7; margin-bottom: 2px; }
   .result { margin-top: 22px; display: none; }
   .result.show { display: block; }
   .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 16px; }
@@ -33,10 +46,10 @@
 </head>
 <body>
 <div class="page">
-  <h1>Protect a SCORM course</h1>
-  <p class="sub">Drop your course file below. You'll get back the same course with
-     AI / automation detection built in &mdash; ready to upload to your LMS.
-     Everything happens on your device; nothing is uploaded anywhere.</p>
+  <div class="brand"><span class="logo">&#128737;&#65039;</span><h1>SCORM Guard</h1></div>
+  <p class="sub">Protect a SCORM course from AI / automated completion. Drop your course in,
+     choose the protections you want, and download the guarded version &mdash; ready to upload
+     to your LMS. Everything runs on your device; nothing is uploaded anywhere.</p>
 
   <div class="card">
     <div class="drop" id="drop">
@@ -45,35 +58,29 @@
     </div>
     <input type="file" id="file" accept=".zip,application/zip">
 
-    <div class="opts">
-      <label>If AI is detected:</label>
-      <select id="mode">
-        <option value="block" selected>Block the course (recommended)</option>
-        <option value="warn">Only warn (for testing)</option>
-      </select>
-    </div>
-    <div class="opts">
-      <label><input type="checkbox" id="humancheck"> Add a "slide to verify you're human" check when the course opens (extra protection)</label>
-    </div>
-    <div class="opts">
-      <label><input type="checkbox" id="badge"> Show a live detection-score badge on screen (for testing)</label>
-    </div>
+    <div class="sec">Security resources to add</div>
+    <div id="options"></div>
+
+    <details class="soon">
+      <summary>More protections coming soon</summary>
+      <ul id="coming"></ul>
+    </details>
 
     <div class="result" id="result"></div>
   </div>
 
   <div class="steps">
     <b>Then:</b> upload the downloaded <b>&hellip;-protected.zip</b> to your LMS exactly
-    like a normal course. That's it &mdash; no install, no setup for learners.
+    like a normal course. No install, no setup for learners.
   </div>
 
-  <footer>SCORM Integrity Guard v0.3.0 &middot; runs entirely in your browser</footer>
+  <footer>SCORM Guard v0.4.0 &middot; scormguard.com &middot; runs entirely in your browser</footer>
 </div>
 
 <!-- guard.js source, read as raw text and injected into the course -->
 <script id="sig-guard-source" type="text/plain">/*!
- * SCORM Integrity Guard  (guard.js)
- * ---------------------------------
+ * SCORM Guard  (guard.js)
+ * -----------------------
  * A single self-contained script you embed into a SCORM course. It watches for
  * signs that the course is being driven by an AI browser agent / automation
  * rather than a human, and — only when it is *confident* — blocks the course
@@ -98,7 +105,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.4.0';
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -125,6 +132,7 @@
       maxUniformCoV: 0.12,    // interval variation below this = robotic cadence
       window: 25              // rolling window of recent keystrokes
     },
+    pastePolicy: 'allow',     // 'allow' (paste is human, low weight) | 'block' (disallow pasting answers)
     groups: {                 // toggle whole detector families
       automation: true,
       environment: true,
@@ -380,7 +388,7 @@
   // Behavioural tracker — continuous. Human input is noisy; agents are not.
   // Events are fed in via handleEvent() so this is testable without a DOM.
   // ---------------------------------------------------------------------------
-  function BehavioralTracker(onChange, typingCfg) {
+  function BehavioralTracker(onChange, typingCfg, pastePolicy) {
     this.onChange = onChange;
     this.active = {};             // id -> signal (sticky once set)
     this.mouseMoves = 0;
@@ -388,6 +396,7 @@
     this.lastPasteAt = 0;
     this.keyTimes = [];           // recent printable-key timestamps
     this.typingCfg = typingCfg || { minSamples: 8, minHumanIntervalMs: 30, maxUniformCoV: 0.12, window: 25 };
+    this.pastePolicy = pastePolicy || 'allow';
     this.firstInteractionAt = 0;
     this.startedAt = Date.now();
   }
@@ -448,7 +457,11 @@
       case 'paste':
         this.lastPasteAt = now;
         if (isFormField(evt.target)) {
-          this._set(sig('paste-field', 'Pasted into an answer field', 'behavioral', 0.4));
+          if (this.pastePolicy === 'block') {
+            this._set(sig('paste-blocked', 'Pasting into answers is not allowed', 'behavioral', 0.9));
+          } else {
+            this._set(sig('paste-field', 'Pasted into an answer field', 'behavioral', 0.4));
+          }
         }
         break;
 
@@ -885,10 +898,10 @@
 
       // 4. Behavioural monitoring.
       if (config.groups.behavioral !== false && env.document && env.document.addEventListener) {
-        tracker = new BehavioralTracker(evaluate, config.typing);
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy);
         wireDomEvents(env.document, tracker);
       } else if (config.groups.behavioral !== false) {
-        tracker = new BehavioralTracker(evaluate, config.typing); // headless/test: feed manually
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy); // headless/test: feed manually
       }
 
       // 5. First evaluation (static signals can block immediately).
@@ -899,7 +912,7 @@
       if (config.debug || config.debugBadge) {
         try {
           if (env.window && env.window.console) {
-            env.window.console.log('%c● SCORM Integrity Guard v' + VERSION + ' running',
+            env.window.console.log('%c● SCORM Guard v' + VERSION + ' running',
               'background:#111;color:#4ade80;padding:3px 8px;border-radius:4px;font-weight:bold');
           }
         } catch (e) {}
@@ -1013,7 +1026,7 @@
     return (
       '\n<!--' + MARKER + ' v' + guardVersion(guardSource) + '-->\n' +
       '<script>window.__SCORM_GUARD_CONFIG=' + JSON.stringify(cfg) + ';<\/script>\n' +
-      '<script>/*! SCORM Integrity Guard */\n' + guardSource + '\n<\/script>\n'
+      '<script>/*! SCORM Guard */\n' + guardSource + '\n<\/script>\n'
     );
   }
 
@@ -1074,7 +1087,38 @@
   var drop = document.getElementById('drop');
   var fileInput = document.getElementById('file');
   var result = document.getElementById('result');
-  var modeSel = document.getElementById('mode');
+
+  // Declarative list of security resources. Add a new protection here and it
+  // appears in the UI and flows into the guard config automatically.
+  var OPTIONS = [
+    { id: 'agent', label: 'AI / Agent detector', tag: 'Recommended', def: true,
+      desc: 'Detects AI browser agents &amp; automation — bot fingerprints, clicking with no cursor movement, answers filled without typing, and robotic keystroke timing — then blocks the course and reports it incomplete to the LMS. (Unchecked = monitor only, never blocks.)',
+      apply: function (cfg) { /* detection always runs; the mode toggle below handles block vs monitor */ } },
+    { id: 'human', label: '“Are you human?” check', def: false,
+      desc: 'Shows a quick “slide to verify you’re human” gate when the course opens.',
+      apply: function (cfg) { cfg.humanCheck = { enabled: true }; } },
+    { id: 'nopaste', label: 'Disallow pasting answers', def: false,
+      desc: 'Treats pasting into answer fields as not allowed (stricter — may affect learners who legitimately paste).',
+      apply: function (cfg) { cfg.pastePolicy = 'block'; } },
+    { id: 'badge', label: 'Live detection badge', def: false, testing: true,
+      desc: 'Shows an on-screen suspicion score while you test, so you can watch detection work. Turn this off for real learners.',
+      apply: function (cfg) { cfg.debugBadge = true; } }
+  ];
+  var COMING_SOON = ['Time limit per lesson', 'Tamper / developer-tools protection', 'Screenshot &amp; print protection', 'Periodic re-verification', 'Webcam presence check'];
+
+  // Render options + roadmap.
+  var optWrap = document.getElementById('options');
+  OPTIONS.forEach(function (o) {
+    var card = document.createElement('label');
+    card.className = 'opt' + (o.testing ? ' testing' : '');
+    card.innerHTML =
+      '<input type="checkbox" id="opt-' + o.id + '"' + (o.def ? ' checked' : '') + '>' +
+      '<span class="opt-body"><span class="opt-title">' + o.label +
+      (o.tag ? ' <em class="tag">' + o.tag + '</em>' : '') + '</span>' +
+      '<span class="opt-desc">' + o.desc + '</span></span>';
+    optWrap.appendChild(card);
+  });
+  document.getElementById('coming').innerHTML = COMING_SOON.map(function (x) { return '<li>' + x + '</li>'; }).join('');
 
   drop.addEventListener('click', function () { fileInput.click(); });
   drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('hot'); });
@@ -1097,6 +1141,16 @@
     reader.readAsArrayBuffer(file);
   }
 
+  function buildConfig() {
+    var cfg = { mode: 'block' };
+    OPTIONS.forEach(function (o) {
+      if (document.getElementById('opt-' + o.id).checked) o.apply(cfg);
+    });
+    // If the agent detector is unchecked, run in monitor-only (never blocks).
+    if (!document.getElementById('opt-agent').checked) cfg.mode = 'warn';
+    return cfg;
+  }
+
   function protect(name, bytes) {
     var files = fflate.unzipSync(bytes);
     var names = Object.keys(files);
@@ -1107,10 +1161,7 @@
     var targets = core.collectTargets(names, manifestText, false);
     if (!targets.length) { show('err', 'No HTML pages found to protect in this package.'); return; }
 
-    var cfg = { mode: modeSel.value };
-    if (document.getElementById('badge').checked) cfg.debugBadge = true;
-    if (document.getElementById('humancheck').checked) cfg.humanCheck = { enabled: true };
-    var injection = core.buildInjection(guardSource, cfg);
+    var injection = core.buildInjection(guardSource, buildConfig());
     var done = [];
     targets.forEach(function (n) {
       var res = core.injectHtml(fflate.strFromU8(files[n]), injection);
@@ -1123,7 +1174,7 @@
     var outName = name.replace(/\.zip$/i, '') + '-protected.zip';
 
     show('ok',
-      '<strong>&#10003; Protected.</strong> Added detection to ' + done.length +
+      '<strong>&#10003; Protected.</strong> Added your chosen security resources to ' + done.length +
       ' page(s):<ul class="files">' + done.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>' +
       '<a class="dl" href="' + url + '" download="' + outName + '">&#11015; Download ' + outName + '</a>');
   }
