@@ -2,7 +2,8 @@
   "name": "scorm-guard",
   "version": "0.4.0",
   "description": "SCORM Guard — detect and block AI/automation completing a SCORM e-learning course. scormguard.com",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
   "scripts": {
     "test": "node test/guard.logic.test.cjs && node test/inject.test.cjs",
     "harness": "open test/harness.html",

@@ -1,9 +1,20 @@
 # SCORM Guard
 
+[scormguard.com](https://scormguard.com) · **Free private beta (non-commercial).**
+
 A self-contained script you embed into a SCORM e-learning course to detect when
 the course is being driven by an **AI browser agent / automation** instead of a
 human, and — only when it is *confident* — stop the course and report it
 incomplete to the LMS so the learner must restart and do it themselves.
+
+Everything runs **on your machine** — courses are processed locally in your
+browser and are never uploaded anywhere. Easiest way to use it: open the web tool
+(`dist/scorm-guard-injector.html`, or the hosted site), drop in your SCORM `.zip`,
+pick protections, download the guarded copy.
+
+**License:** source-visible for transparency, but **not** open source — see
+[`LICENSE`](LICENSE) (non-commercial beta). Commercial use needs a separate
+license.
 
 > **Honest scope.** Detection is probabilistic and an arms race. This raises the
 > cost of cheating; it is not an absolute guarantee. A human who reads a question

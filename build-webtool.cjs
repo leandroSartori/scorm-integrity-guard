@@ -208,8 +208,17 @@ const html = `<!doctype html>
 </html>
 `;
 
+const kb = (Buffer.byteLength(html) / 1024).toFixed(0);
 const outDir = path.join(root, 'dist');
 fs.mkdirSync(outDir, { recursive: true });
 const outFile = path.join(outDir, 'scorm-guard-injector.html');
 fs.writeFileSync(outFile, html);
-console.log('Wrote ' + outFile + '  (' + (Buffer.byteLength(html) / 1024).toFixed(0) + ' KB, self-contained)');
+console.log('Wrote ' + outFile + '  (' + kb + ' KB, self-contained)');
+
+// Also publish the tool into the website (docs/) so GitHub Pages serves the
+// current build at scormguard.com.
+const docsDir = path.join(root, 'docs');
+fs.mkdirSync(docsDir, { recursive: true });
+const docsFile = path.join(docsDir, 'scorm-guard.html');
+fs.writeFileSync(docsFile, html);
+console.log('Wrote ' + docsFile + '  (' + kb + ' KB)');

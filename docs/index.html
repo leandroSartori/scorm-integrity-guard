@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCORM Guard — stop AI from completing your e-learning courses</title>
+<meta name="description" content="Add AI-detection to any SCORM course in seconds. Runs entirely on your computer — your courses are never uploaded.">
+<style>
+  :root { --blue:#2563eb; --blue-d:#1d4ed8; --ink:#0f172a; --muted:#64748b; --line:#e5e7eb; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; color: var(--ink); background: #fff; line-height: 1.55; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--blue); }
+
+  header.hero { background: linear-gradient(180deg,#0f172a,#1e293b); color: #fff; padding: 64px 0 72px; text-align: center; }
+  .brand { display:inline-flex; align-items:center; gap:10px; font-weight:700; font-size:18px; opacity:.9; }
+  .brand .logo { font-size:24px; }
+  .pill { display:inline-block; margin:22px 0 14px; font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#bfdbfe; background:rgba(37,99,235,.25); border:1px solid rgba(147,197,253,.4); padding:5px 12px; border-radius:999px; }
+  header.hero h1 { font-size: 40px; line-height:1.12; margin: 6px 0 14px; }
+  header.hero p { font-size: 18px; color:#cbd5e1; max-width:620px; margin: 0 auto 28px; }
+  .cta { display:inline-block; background: var(--blue); color:#fff; text-decoration:none; font-weight:600; font-size:16px; padding:13px 26px; border-radius:10px; }
+  .cta:hover { background: var(--blue-d); }
+
+  .trust { background:#ecfdf5; border-bottom:1px solid #d1fae5; color:#065f46; text-align:center; padding:14px 0; font-size:15px; font-weight:500; }
+  .trust b { color:#047857; }
+
+  section { padding: 54px 0; border-bottom: 1px solid var(--line); }
+  section h2 { font-size: 24px; margin: 0 0 24px; }
+  .steps { display:grid; grid-template-columns: repeat(3,1fr); gap:18px; }
+  .step { background:#f8fafc; border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .step .n { width:30px; height:30px; border-radius:50%; background:var(--blue); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; margin-bottom:12px; }
+  .step h3 { margin:0 0 6px; font-size:16px; }
+  .step p { margin:0; color:var(--muted); font-size:14px; }
+
+  ul.feat { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
+  ul.feat li { padding-left:26px; position:relative; color:#334155; }
+  ul.feat li::before { content:"\2713"; position:absolute; left:0; color:#16a34a; font-weight:700; }
+
+  #get { background:#f8fafc; }
+  .getcard { background:#fff; border:1px solid var(--line); border-radius:14px; padding:28px; box-shadow:0 1px 3px rgba(0,0,0,.05); max-width:560px; margin:0 auto; text-align:center; }
+  .betanote { font-size:14px; color:var(--muted); background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:10px 14px; margin-bottom:20px; }
+  .agree { display:flex; gap:10px; align-items:flex-start; text-align:left; font-size:14px; color:#334155; margin:0 0 20px; }
+  .agree input { margin-top:3px; width:18px; height:18px; }
+  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .btn { text-decoration:none; font-weight:600; font-size:15px; padding:12px 22px; border-radius:10px; }
+  .btn.primary { background:var(--blue); color:#fff; }
+  .btn.primary:hover { background:var(--blue-d); }
+  .btn.secondary { background:#eef2ff; color:var(--blue-d); }
+  .btn.disabled { opacity:.45; cursor:not-allowed; }
+  .os { margin-top:16px; font-size:13px; color:var(--muted); }
+
+  footer { padding: 34px 0 48px; text-align:center; color:var(--muted); font-size:13px; }
+  footer a { color:var(--muted); }
+
+  @media (max-width:640px){ .steps,ul.feat{ grid-template-columns:1fr; } header.hero h1{ font-size:30px; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand"><span class="logo">&#128737;&#65039;</span> SCORM Guard</div>
+    <div class="pill">Free private beta</div>
+    <h1>Stop AI from completing your e-learning courses.</h1>
+    <p>AI browser agents can now log into your LMS and finish mandatory training for a learner — quietly breaking every compliance record. SCORM Guard adds AI-detection to any SCORM course, and it runs <strong>entirely on your computer</strong>.</p>
+    <a class="cta" href="#get">Get SCORM Guard &rarr;</a>
+  </div>
+</header>
+
+<div class="trust">&#128274; <b>100% local.</b> Your course files never leave your device. No account, no upload, works offline.</div>
+
+<section>
+  <div class="wrap">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Open SCORM Guard</h3><p>Download the single file and open it, or use it right here in your browser. Nothing installs.</p></div>
+      <div class="step"><div class="n">2</div><h3>Drop your course</h3><p>Drag in your SCORM <code>.zip</code> and tick which protections you want. It's processed on your device.</p></div>
+      <div class="step"><div class="n">3</div><h3>Upload the guarded copy</h3><p>Download the protected course and upload it to your LMS like any other. Done.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What it catches</h2>
+    <ul class="feat">
+      <li>AI browser agents &amp; automation frameworks</li>
+      <li>Answers filled in without real typing</li>
+      <li>Clicking with no human cursor movement</li>
+      <li>Inhumanly fast or robotic keystroke rhythm</li>
+      <li>Headless / bot browser fingerprints</li>
+      <li>Optional &ldquo;are you human?&rdquo; slide check</li>
+    </ul>
+    <p style="margin-top:22px;color:var(--muted);font-size:14px">When it's confident, it blocks the course and reports the attempt as <b>incomplete</b> to the LMS, so the learner has to do it themselves. Detection is layered and probabilistic — it raises the cost of cheating; it isn't a guarantee.</p>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <h2 style="text-align:center">Get SCORM Guard</h2>
+    <div class="getcard">
+      <div class="betanote">This is a free <b>private beta</b> for <b>non-commercial</b> evaluation. By downloading you accept the <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">beta license</a>.</div>
+      <label class="agree"><input type="checkbox" id="agree"> <span>I'll use SCORM Guard for non-commercial evaluation only, and I accept the beta license terms.</span></label>
+      <div class="btns">
+        <a class="btn primary disabled" id="dl" href="scorm-guard.html" download="SCORM-Guard.html">&#11015; Download SCORM Guard</a>
+        <a class="btn secondary disabled" id="use" href="scorm-guard.html">Use it in your browser</a>
+      </div>
+      <div class="os">Works on Mac, Windows &amp; Linux — anything with a browser. ~85&nbsp;KB, one file, fully offline.</div>
+    </div>
+  </div>
+</section>
+
+<section style="border-bottom:none">
+  <div class="wrap" style="text-align:center">
+    <h2>You're an early tester</h2>
+    <p style="color:var(--muted);max-width:560px;margin:0 auto 20px">Thanks for helping shape SCORM Guard. Found a course it misses, a false positive, or an LMS quirk? Tell us — it directly improves detection.</p>
+    <a class="btn secondary" href="https://github.com/leandroSartori/scorm-integrity-guard/issues/new" target="_blank" rel="noopener">Send feedback</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    SCORM Guard &middot; <a href="https://scormguard.com">scormguard.com</a> &middot;
+    <a href="https://github.com/leandroSartori/scorm-integrity-guard/blob/main/LICENSE" target="_blank" rel="noopener">Beta license</a> &middot;
+    &copy; 2026 &middot; Commercial plans coming soon.
+  </div>
+</footer>
+
+<script>
+(function () {
+  var agree = document.getElementById('agree');
+  var buttons = [document.getElementById('dl'), document.getElementById('use')];
+  function sync() {
+    buttons.forEach(function (b) { b.classList.toggle('disabled', !agree.checked); });
+  }
+  agree.addEventListener('change', sync);
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      if (b.classList.contains('disabled')) { e.preventDefault(); agree.focus(); agree.parentNode.scrollIntoView({ block: 'center' }); }
+    });
+  });
+  sync();
+})();
+</script>
+</body>
+</html>

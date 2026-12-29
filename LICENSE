@@ -1,0 +1,51 @@
+SCORM Guard — Beta Evaluation License
+Version 0.1 — 2026
+
+Copyright (c) 2026 Leandro Sartori. All rights reserved.
+
+Thank you for testing SCORM Guard ("the Software"). The source is published for
+transparency, so you can verify that the Software processes your course files
+entirely on your own device and never uploads them. The following terms govern
+your use during the beta.
+
+1. GRANT (non-commercial beta). You are granted a personal, non-exclusive,
+   non-transferable, revocable license to download, run, and use the Software to
+   protect your own SCORM courses for internal evaluation and testing, for
+   NON-COMMERCIAL purposes only.
+
+2. NON-COMMERCIAL. "Non-commercial" means use that is not primarily intended for
+   or directed toward commercial advantage or monetary compensation. Using the
+   Software as part of paid training delivery, for clients, or in a commercial
+   compliance program is commercial use and requires a separate commercial
+   license.
+
+3. RESTRICTIONS. You may not: (a) use the Software for commercial purposes;
+   (b) sell, rent, sublicense, or redistribute the Software or modified versions;
+   (c) offer the Software as a hosted or managed service to third parties;
+   (d) remove or alter author, copyright, or license notices.
+
+4. SOURCE VISIBILITY IS NOT OPEN SOURCE. The source being readable does not grant
+   any rights beyond those stated here. No rights are granted under any
+   open-source license.
+
+5. YOUR CONTENT. The Software runs locally and does not transmit your course
+   files. Your courses and data remain yours and your responsibility.
+
+6. FEEDBACK. If you send feedback, you grant the author the right to use it to
+   improve the Software, without obligation to you.
+
+7. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+   Detection of automated or AI-driven activity is probabilistic and is NOT
+   guaranteed to catch every case or to avoid all false positives.
+
+8. LIMITATION OF LIABILITY. TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE AUTHOR IS
+   NOT LIABLE FOR ANY DAMAGES ARISING FROM USE OF THE SOFTWARE.
+
+9. TERM. This license runs during the beta period and ends when the beta
+   concludes or if you breach these terms. Commercial licenses will be offered
+   separately; contact the author for commercial use.
+
+This plain-language license is provided for a beta program and is not legal
+advice. Obtain professional legal review before commercial launch.
+
+Contact: hello@scormguard.com  ·  scormguard.com
