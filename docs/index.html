@@ -42,7 +42,7 @@
   nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);
     background:rgba(6,10,22,.72);border-bottom:1px solid var(--line-soft)}
   nav .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
-  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#fff}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#fff;text-decoration:none}
   .logo .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;
     background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
   .navlinks{display:flex;align-items:center;gap:30px;font-size:14.5px;color:var(--muted)}
@@ -182,11 +182,11 @@
 </head>
 <body>
 
-<nav>
+<nav id="top">
   <div class="wrap">
-    <div class="logo"><span class="mark">
+    <a class="logo" href="#top" aria-label="SCORM Guard — back to top"><span class="mark">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
-    </span> SCORM Guard</div>
+    </span> SCORM Guard</a>
     <div class="navlinks">
       <a href="#how">How it works</a>
       <a href="#protect">Protection</a>
