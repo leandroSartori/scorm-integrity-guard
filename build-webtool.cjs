@@ -25,6 +25,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <title>SCORM Guard — protect a course from AI completion</title>
 <style>
   :root{--bg:#060a16;--panel:#0b1223;--ink:#eaf0fb;--muted:#9aa7c2;--faint:#64718f;--cyan:#38bdf8;--cyan-bright:#7dd3fc;--blue:#4f7cff;--green:#34d399;--red:#fb7185;--line:rgba(255,255,255,.09)}
