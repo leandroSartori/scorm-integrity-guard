@@ -52,6 +52,17 @@ function cleanNavigator() {
     plugins: { length: 3 }
   };
 }
+// Feed a mouse click at (x,100) pressed for `press` ms at time `ts` (ms).
+function mouseClick(t, x, ts, press, pointerType) {
+  t.handleEvent({ type: 'pointerdown', isTrusted: true, pointerType: pointerType || 'mouse', clientX: x, clientY: 100, timeStamp: ts });
+  t.handleEvent({ type: 'pointerup', isTrusted: true, pointerType: pointerType || 'mouse', clientX: x, clientY: 100, timeStamp: ts + (press == null ? 50 : press) });
+}
+function wheel(t, ts, dy) {
+  t.handleEvent({ type: 'wheel', isTrusted: true, deltaY: dy, deltaMode: 0, timeStamp: ts });
+}
+function moveMouse(t, x, y, ts) {
+  t.handleEvent({ type: 'mousemove', isTrusted: true, clientX: x, clientY: y, timeStamp: ts });
+}
 
 // --- scoring ---------------------------------------------------------------
 test('combineScore: none => 0', () => {
@@ -135,10 +146,13 @@ test('pastePolicy "block": pasting an answer is flagged and blocks', () => {
   assert.ok(t.signals().some(s => s.id === 'paste-blocked'));
   assert.ok(SIG.combineScore(t.signals()) >= 0.85);
 });
-test('click with no cursor movement is flagged', () => {
+test('teleport clicks flag click-no-move — but only after three', () => {
   const t = new SIG.BehavioralTracker();
-  t.handleEvent({ type: 'click', isTrusted: true, target: { tagName: 'BUTTON' } });
-  assert.ok(t.signals().some(x => x.id === 'click-no-move'));
+  mouseClick(t, 100, 1000, 50);
+  assert.ok(!t.signals().some(x => x.id === 'click-no-move'), 'one click must not flag');
+  mouseClick(t, 300, 2000, 50);
+  mouseClick(t, 500, 3000, 50);
+  assert.ok(t.signals().some(x => x.id === 'click-no-move'), 'three teleport clicks should flag');
 });
 test('normal typing after mouse movement is NOT flagged', () => {
   const t = new SIG.BehavioralTracker();
@@ -278,6 +292,87 @@ test('createGuard: failed human check blocks + reports incomplete', () => {
   // simulate the overlay reporting an agent-style completion:
   g._pushSignal({ id: 'human-check-failed', label: 'x', group: 'automation', weight: 0.96 });
   assert.ok(detected, 'failed human-check did not block');
+});
+
+// --- v0.5.0: false-block fixes + early pointer/scroll detection ------------
+
+test('choosing radio/checkbox/select/range adds NO score (critical false-block fix)', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'radio' }, valueDelta: 2 });
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'checkbox' }, valueDelta: 2 });
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'SELECT' }, valueDelta: 6 });
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'range' }, valueDelta: 2 });
+  assert.strictEqual(t.signals().length, 0);
+  assert.strictEqual(SIG.combineScore(t.signals()), 0);
+});
+
+test('a real text field filled without typing still scores 0.90', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 20 });
+  assert.ok(t.signals().some(s => s.id === 'programmatic-fill'));
+  assert.ok(SIG.combineScore(t.signals()) >= 0.85);
+});
+
+test('warn (watch-only) mode makes NO LMS calls', () => {
+  const calls = [];
+  const win = fakeWindow({ API_1484_11: {
+    SetValue: (k, v) => { calls.push([k, v]); return 'true'; },
+    Commit: () => { calls.push(['commit']); return 'true'; }
+  }});
+  const env = { navigator: cleanNavigator(), window: win, document: fakeDocument() };
+  const g = SIG.createGuard(env, { autostart: false, mode: 'warn' });
+  g.start();
+  g._pushSignal({ id: 'x', label: 'x', group: 'automation', weight: 0.99 });   // force a detection
+  assert.strictEqual(calls.length, 0, 'warn mode must not write to the LMS');
+});
+
+test('robotic scroll + instant presses reach the block threshold', () => {
+  const t = new SIG.BehavioralTracker();
+  wheel(t, 0, 600); wheel(t, 400, 600); wheel(t, 800, 600);   // 3 isolated big scrolls
+  moveMouse(t, 0, 0, 1000);                                    // settles the 3rd wheel
+  mouseClick(t, 100, 2000, 1); mouseClick(t, 300, 3000, 1); mouseClick(t, 500, 4000, 1); // 3 instant
+  const ids = t.signals().map(s => s.id);
+  assert.ok(ids.indexOf('block-scroll') !== -1, 'block-scroll should fire');
+  assert.ok(ids.indexOf('instant-press') !== -1, 'instant-press should fire');
+  assert.ok(SIG.combineScore(t.signals()) >= 0.85);
+});
+
+test('instant + teleport clicks ALONE stay below the block threshold', () => {
+  const t = new SIG.BehavioralTracker();
+  mouseClick(t, 100, 1000, 1); mouseClick(t, 300, 2000, 1); mouseClick(t, 500, 3000, 1);
+  const ids = t.signals().map(s => s.id);
+  assert.ok(ids.indexOf('click-no-move') !== -1 && ids.indexOf('instant-press') !== -1);
+  assert.ok(SIG.combineScore(t.signals()) < 0.85, 'must not block without robotic scrolling too');
+});
+
+test('a burst of large wheel events adds no score', () => {
+  const t = new SIG.BehavioralTracker();
+  for (let i = 0; i < 6; i++) wheel(t, i * 50, 600);   // 50ms apart = a human burst
+  moveMouse(t, 0, 0, 1000);                            // settle
+  assert.strictEqual(t.signals().length, 0);
+});
+
+test('touch taps and keyboard clicks add no score', () => {
+  const t = new SIG.BehavioralTracker();
+  for (let i = 0; i < 5; i++) mouseClick(t, i * 100, 1000 + i * 500, 1, 'touch');
+  for (let i = 0; i < 5; i++) t.handleEvent({ type: 'click', isTrusted: true, target: { tagName: 'BUTTON' } });
+  assert.strictEqual(t.signals().length, 0);
+});
+
+test('one real mouse movement does NOT permanently disable click-no-move', () => {
+  const t = new SIG.BehavioralTracker();
+  moveMouse(t, 10, 10, 0);
+  mouseClick(t, 400, 2000, 50); mouseClick(t, 700, 3100, 50); mouseClick(t, 1000, 4200, 50);
+  assert.ok(t.signals().some(s => s.id === 'click-no-move'), 'a single move must not switch it off');
+});
+
+test('agent user-agent (Claude) is detected', () => {
+  const nav = cleanNavigator();
+  nav.userAgent = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Claude/20.12914.0 Safari/537.36';
+  const env = { navigator: nav, window: fakeWindow(), document: fakeDocument() };
+  const signals = SIG.runStaticDetectors(env, SIG.DEFAULTS.groups);
+  assert.ok(signals.some(s => s.id === 'agent-ua'));
+  assert.ok(SIG.combineScore(signals) >= 0.85);
 });
 
 // --- summary ---------------------------------------------------------------

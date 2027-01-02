@@ -25,7 +25,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.5.0';
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -51,6 +51,15 @@
       minHumanIntervalMs: 30, // median gap below this = inhumanly fast
       maxUniformCoV: 0.12,    // interval variation below this = robotic cadence
       window: 25              // rolling window of recent keystrokes
+    },
+    pointer: {                // click / scroll mechanics
+      repeat: 3,              // occurrences needed before a pattern counts
+      ratio: 0.6,             // ...and it must be this share of that action type
+      jumpPx: 40,             // click this far from the last known pointer position
+      moveWindowMs: 1000,     // ...with no movement in this window = teleport
+      minPressMs: 5,          // pointerdown -> pointerup faster than this
+      bigWheelPx: 400,        // one wheel event at least this large
+      wheelGapMs: 150         // ...with no neighbouring wheel event
     },
     pastePolicy: 'allow',     // 'allow' (paste is human, low weight) | 'block' (disallow pasting answers)
     groups: {                 // toggle whole detector families
@@ -188,6 +197,17 @@
     return null;
   }
 
+  // Agents that name themselves in the user agent. Trivial to fake, so this is a
+  // bonus signal only: behaviour must be able to catch the same agent without it.
+  function detectAgentUA(env) {
+    try {
+      var ua = (env.navigator && env.navigator.userAgent) || '';
+      var m = ua.match(/\bClaude\/[\d.]+/i);
+      if (m) return sig('agent-ua', 'AI agent named in user agent', 'automation', 0.9, { found: m[0] });
+    } catch (e) {}
+    return null;
+  }
+
   function detectEmptyPlugins(env) {
     try {
       var n = env.navigator;
@@ -261,6 +281,7 @@
     { fn: detectWebdriverFlag,      group: 'automation' },
     { fn: detectAutomationGlobals,  group: 'automation' },
     { fn: detectHeadlessUA,         group: 'automation' },
+    { fn: detectAgentUA,            group: 'automation' },
     { fn: detectCDP,                group: 'automation' },
     { fn: detectEmptyPlugins,       group: 'environment' },
     { fn: detectEmptyLanguages,     group: 'environment' },
@@ -308,7 +329,7 @@
   // Behavioural tracker — continuous. Human input is noisy; agents are not.
   // Events are fed in via handleEvent() so this is testable without a DOM.
   // ---------------------------------------------------------------------------
-  function BehavioralTracker(onChange, typingCfg, pastePolicy) {
+  function BehavioralTracker(onChange, typingCfg, pastePolicy, pointerCfg) {
     this.onChange = onChange;
     this.active = {};             // id -> signal (sticky once set)
     this.mouseMoves = 0;
@@ -317,6 +338,12 @@
     this.keyTimes = [];           // recent printable-key timestamps
     this.typingCfg = typingCfg || { minSamples: 8, minHumanIntervalMs: 30, maxUniformCoV: 0.12, window: 25 };
     this.pastePolicy = pastePolicy || 'allow';
+    this.pointerCfg = pointerCfg || DEFAULTS.pointer;
+    this.pos = null;              // last known pointer position
+    this.lastMoveAt = -Infinity;
+    this.down = null;             // current press, until pointerup
+    this.wheel = null;            // most recent wheel event, until judged
+    this.n = { clicks: 0, teleport: 0, instant: 0, wheels: 0, block: 0 };
     this.firstInteractionAt = 0;
     this.startedAt = Date.now();
   }
@@ -333,6 +360,24 @@
     return out;
   };
 
+  // A repeated-behaviour pattern only counts once it has happened enough times
+  // AND makes up most of that action type (so the odd human quirk never fires).
+  BehavioralTracker.prototype._pattern = function (hits, total, s) {
+    if (hits >= this.pointerCfg.repeat && hits / total > this.pointerCfg.ratio) this._set(s);
+  };
+
+  // Judge the last wheel event once we know no neighbour followed it. Humans
+  // produce a burst of small events; agents one large isolated event.
+  BehavioralTracker.prototype._settleWheel = function (ts) {
+    var w = this.wheel, p = this.pointerCfg;
+    if (!w || ts - w.ts < p.wheelGapMs) return;
+    this.wheel = null;
+    this.n.wheels++;
+    if (!w.burst && w.px >= p.bigWheelPx) this.n.block++;
+    this._pattern(this.n.block, this.n.wheels,
+      sig('block-scroll', 'Scrolling in single large jumps', 'behavioral', 0.72, { count: this.n.block }));
+  };
+
   // `evt` is a real or mock event: { type, isTrusted, target, clientX, clientY }
   BehavioralTracker.prototype.handleEvent = function (evt) {
     var now = Date.now();
@@ -345,21 +390,46 @@
       this._set(sig('untrusted-event', 'Synthetic (untrusted) UI event', 'behavioral', 0.8, { type: evt.type }));
     }
 
+    // Prefer the event's own high-resolution timeStamp (sub-ms, monotonic); only
+    // fall back to Date.now() when it's genuinely absent (synthetic events).
+    var ts = (typeof evt.timeStamp === 'number' && isFinite(evt.timeStamp)) ? evt.timeStamp : now;
+    this._settleWheel(ts);
+
     switch (evt.type) {
       case 'mousemove':
       case 'pointermove':
         this.mouseMoves++;
+        this.pos = [evt.clientX, evt.clientY];
+        this.lastMoveAt = ts;
         break;
 
-      case 'click':
       case 'pointerdown':
-      case 'mousedown':
-        // A click with essentially no preceding cursor movement: an agent that
-        // dispatches/teleports to coordinates rather than moving a mouse.
-        if (this.mouseMoves < 2) {
-          this._set(sig('click-no-move', 'Interaction with no cursor movement', 'behavioral', 0.5,
-            { movesBeforeClick: this.mouseMoves }));
-        }
+        // Touch and pen have no hover path, so only a mouse can "teleport".
+        if (evt.pointerType && evt.pointerType !== 'mouse') { this.down = null; break; }
+        var pd = this.pointerCfg;
+        var jump = this.pos ? Math.hypot(evt.clientX - this.pos[0], evt.clientY - this.pos[1]) : Infinity;
+        this.down = { ts: ts, teleport: jump > pd.jumpPx && ts - this.lastMoveAt > pd.moveWindowMs };
+        this.pos = [evt.clientX, evt.clientY];
+        break;
+
+      case 'pointerup':
+        if (!this.down) break;
+        this.n.clicks++;
+        if (this.down.teleport) this.n.teleport++;
+        if (ts - this.down.ts < this.pointerCfg.minPressMs) this.n.instant++;
+        this.down = null;
+        // Together these two reach 0.80, NOT enough to block on their own: voice
+        // control and switch devices also click this way. Scrolling must agree.
+        this._pattern(this.n.teleport, this.n.clicks,
+          sig('click-no-move', 'Repeated clicks with no cursor movement', 'behavioral', 0.5, { count: this.n.teleport }));
+        this._pattern(this.n.instant, this.n.clicks,
+          sig('instant-press', 'Repeated clicks with no press duration', 'behavioral', 0.6, { count: this.n.instant }));
+        break;
+
+      case 'wheel':
+        var px = Math.abs(evt.deltaY || 0) * (evt.deltaMode === 1 ? 16 : evt.deltaMode === 2 ? 800 : 1);
+        // _settleWheel cleared any older event, so one still here is a neighbour.
+        this.wheel = { ts: ts, px: px, burst: !!this.wheel };
         break;
 
       case 'keydown':
@@ -391,6 +461,9 @@
         // strongest single agent tell: an agent must enter answers, and does so
         // without typing. A human paste fires a `paste` event first (0.4), so
         // this stays a near-certain automation signal and blocks on its own.
+        // Radios, checkboxes, dropdowns, sliders etc. are never typed into, so an
+        // `input` event from them is normal human use, not a programmatic fill.
+        if (isChoiceControl(evt.target)) break;
         var grew = typeof evt.valueDelta === 'number' ? evt.valueDelta : 0;
         var noType = (this.lastKeyDownAt === 0 || (now - this.lastKeyDownAt) > 300);
         var noPaste = (this.lastPasteAt === 0 || (now - this.lastPasteAt) > 500);
@@ -400,6 +473,16 @@
         break;
     }
   };
+
+  // Controls you pick/toggle rather than type into — their `input` events are
+  // normal human use and must never count as a "programmatic fill".
+  function isChoiceControl(t) {
+    if (!t || !t.tagName) return false;
+    var tag = String(t.tagName).toLowerCase();
+    if (tag === 'select') return true;
+    return tag === 'input' &&
+      /^(radio|checkbox|range|color|file|date|time|month|week|datetime-local|button|submit|reset|image|hidden)$/i.test(t.type || '');
+  }
 
   function isFormField(t) {
     if (!t || !t.tagName) return false;
@@ -769,7 +852,9 @@
       log('ACT', config.mode, detail);
       emit('detect', detail);
 
-      if (config.scorm.report && scorm) {
+      // Watch-only ('warn') mode must never touch the LMS — no incomplete status,
+      // no suspend_data overwrite. Only 'block' mode reports.
+      if (config.mode === 'block' && config.scorm.report && scorm) {
         var note = 'SIG:' + VERSION + ' blocked score=' + score.toFixed(2) +
                    ' ids=' + allSignals().map(function (s) { return s.id; }).join(',');
         try { scorm.reportIncomplete(config.scorm, config.scorm.writeNote ? note : null); } catch (e) {}
@@ -818,14 +903,17 @@
 
       // 4. Behavioural monitoring.
       if (config.groups.behavioral !== false && env.document && env.document.addEventListener) {
-        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy);
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy, config.pointer);
         wireDomEvents(env.document, tracker);
       } else if (config.groups.behavioral !== false) {
-        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy); // headless/test: feed manually
+        tracker = new BehavioralTracker(evaluate, config.typing, config.pastePolicy, config.pointer); // headless/test: feed manually
       }
 
       // 5. First evaluation (static signals can block immediately).
       evaluate();
+      // Signals raised during the grace window are sticky and would otherwise not
+      // be scored again until some other signal appeared — re-check once it ends.
+      try { env.window.setTimeout(evaluate, config.behavioralGraceMs + 50); } catch (e) {}
 
       // Keep the debug badge visible/current even if the course rebuilds the DOM
       // or no events fire.
@@ -876,16 +964,17 @@
   }
 
   function wireDomEvents(doc, tracker) {
-    var types = ['mousemove', 'pointermove', 'click', 'pointerdown', 'mousedown', 'keydown', 'paste'];
+    var types = ['mousemove', 'pointermove', 'click', 'pointerdown', 'pointerup', 'mousedown', 'keydown', 'paste'];
     types.forEach(function (t) {
       doc.addEventListener(t, function (e) { tracker.handleEvent(e); }, true);
     });
+    doc.addEventListener('wheel', function (e) { tracker.handleEvent(e); }, { capture: true, passive: true });
     // `input` needs a value delta we compute from the previous value.
     var prev = new WeakMap ? new WeakMap() : null;
     doc.addEventListener('input', function (e) {
       var tgt = e.target, cur = (tgt && typeof tgt.value === 'string') ? tgt.value.length : 0, before = 0;
       if (prev) { before = prev.get(tgt) || 0; prev.set(tgt, cur); }
-      tracker.handleEvent({ type: 'input', isTrusted: e.isTrusted, target: tgt, valueDelta: cur - before });
+      tracker.handleEvent({ type: 'input', isTrusted: e.isTrusted, target: tgt, valueDelta: cur - before, timeStamp: e.timeStamp });
     }, true);
   }
 

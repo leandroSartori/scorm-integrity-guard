@@ -86,7 +86,8 @@
   <p>Cheap, high-confidence tells that a browser is being automated rather than driven by a person.</p>
 
   <h3>2 · Behavioural signals</h3>
-  <p>The heart of it — how a real person operates a page versus how software does. People move a mouse before they click, type with an irregular rhythm, and enter answers by typing. Automation clicks precise coordinates, types too fast or too evenly, and often sets field values directly.</p>
+  <p>The heart of it — how a real person operates a page versus how software does. People move a mouse before they click, scroll in little bursts, type with an irregular rhythm, and enter answers by typing. Automation clicks precise coordinates, scrolls in single large jumps, types too evenly, and often sets field values directly.</p>
+  <p class="muted">The pointer signals only count once a pattern <b>repeats</b> (and makes up most of that action type), so a one-off quirk never triggers a block. They're also tuned conservatively: clicking alone — even with no movement and no press time — tops out at 0.80, <i>below</i> the threshold, because voice control, switch devices and remote desktops legitimately click that way. It takes robotic scrolling (or another signal) on top to cross the line.</p>
 
   <h3>3 · Active &ldquo;are you human?&rdquo; check (optional)</h3>
   <p>A slide-to-verify gate that requires continuous, genuinely-trusted, human-timed pointer movement — easy for a person, awkward for an agent that clicks and sets values.</p>
@@ -97,12 +98,15 @@
     <tr><td>Automation flag</td><td><code>navigator.webdriver</code> is set</td><td class="w">0.90</td></tr>
     <tr><td>Automation globals</td><td>Selenium / Puppeteer / Playwright / Phantom hooks</td><td class="w">0.85</td></tr>
     <tr><td>Headless browser</td><td><code>HeadlessChrome</code> in the user-agent</td><td class="w">0.90</td></tr>
+    <tr><td>Named AI agent</td><td>an agent names itself in the user-agent (e.g. Claude) &mdash; a bonus only, easy to fake</td><td class="w">0.90</td></tr>
     <tr><td>DevTools / CDP tell</td><td>debugger serialising <code>Error.stack</code></td><td class="w">0.80</td></tr>
     <tr><td>Software renderer</td><td>WebGL reports SwiftShader / llvmpipe</td><td class="w">0.60</td></tr>
     <tr><td>Environment gaps</td><td>missing <code>window.chrome</code>, empty plugins / languages</td><td class="w">0.30&ndash;0.40</td></tr>
     <tr><td>Synthetic event</td><td>a UI event with <code>isTrusted === false</code></td><td class="w">0.80</td></tr>
-    <tr><td>Answer without typing</td><td>field value injected &mdash; no keystrokes, no paste</td><td class="w">0.90</td></tr>
-    <tr><td>No cursor movement</td><td>a click with no preceding pointer motion</td><td class="w">0.50</td></tr>
+    <tr><td>Answer without typing</td><td>a <b>text</b> field's value injected &mdash; no keystrokes, no paste (radios, checkboxes &amp; dropdowns are never flagged)</td><td class="w">0.90</td></tr>
+    <tr><td>Teleport clicks</td><td>repeated mouse clicks that jump with no cursor movement (mouse only)</td><td class="w">0.50</td></tr>
+    <tr><td>Instant presses</td><td>repeated clicks with effectively zero press duration</td><td class="w">0.60</td></tr>
+    <tr><td>Robotic scrolling</td><td>repeated single large scroll jumps instead of a natural burst</td><td class="w">0.72</td></tr>
     <tr><td>Robotic typing</td><td>inter-key timing too fast or too uniform</td><td class="w">0.90</td></tr>
     <tr><td>Failed human check</td><td>slide completed in an inhuman way</td><td class="w">0.96</td></tr>
   </table>
