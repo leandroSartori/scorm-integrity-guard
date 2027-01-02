@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>SCORM Guard — under the hood</title>
+<meta name="description" content="How SCORM Guard works in depth: the detection algorithm, the signals and scoring, and why your course data never leaves your computer.">
+<style>
+  :root{--bg:#060a16;--panel:#0b1223;--ink:#eaf0fb;--muted:#9aa7c2;--faint:#64718f;--cyan:#38bdf8;--cyan-bright:#7dd3fc;--blue:#4f7cff;--green:#34d399;--red:#fb7185;--line:rgba(255,255,255,.09);--line-soft:rgba(255,255,255,.055)}
+  *{box-sizing:border-box}html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.7;-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 500px at 70% -10%,rgba(56,189,248,.16),transparent 60%),var(--bg)}
+  a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:820px;margin:0 auto;padding:0 24px}
+  .mono{font-family:ui-monospace,Menlo,monospace}
+  code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:5px;font-size:.9em;font-family:ui-monospace,Menlo,monospace}
+  nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(6,10,22,.72);border-bottom:1px solid var(--line-soft)}
+  nav .wrap{max-width:1120px;display:flex;align-items:center;justify-content:space-between;height:66px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff;text-decoration:none}
+  .logo .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
+  .navlinks{display:flex;align-items:center;gap:24px;font-size:14.5px}.navlinks a:not(.btn){color:var(--muted)}.navlinks a:not(.btn):hover{color:#fff;text-decoration:none}
+  .btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;padding:9px 16px;border-radius:11px;cursor:pointer;border:1px solid transparent;text-decoration:none;white-space:nowrap}
+  .btn-primary{background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;box-shadow:0 0 0 1px rgba(125,211,252,.25)}
+  .btn-primary:hover{filter:brightness(1.07);text-decoration:none}
+  @media(max-width:820px){.navlinks a:not(.btn){display:none}}
+  header.hd{padding:54px 0 14px}
+  header.hd .kicker{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+  header.hd h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin:12px 0 8px;font-weight:800}
+  header.hd p{color:var(--muted);margin:0;font-size:17px;max-width:640px}
+  main{padding:14px 0 70px}
+  h2{font-size:23px;margin:44px 0 12px;letter-spacing:-.01em}
+  h3{font-size:16px;margin:24px 0 4px;color:#fff}
+  p,li{color:#cdd6e8;font-size:15.5px}
+  .muted{color:var(--muted)}
+  .lead{font-size:17px}
+  .pill{display:inline-block;font-size:12px;font-weight:700;color:#06121f;background:linear-gradient(135deg,var(--cyan),var(--blue));padding:3px 10px;border-radius:999px}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  th{color:var(--faint);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  td .w{color:var(--cyan-bright);font-family:ui-monospace,Menlo,monospace}
+  .eq{background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:16px;color:var(--cyan-bright);margin:14px 0}
+  .note{background:rgba(249,166,58,.1);border:1px solid rgba(249,166,58,.3);color:#fcd9a3;border-radius:12px;padding:14px 16px;font-size:14.5px}
+  /* data flow diagram */
+  .flow{display:flex;gap:18px;flex-wrap:wrap;align-items:stretch;margin:18px 0}
+  .device{flex:1 1 320px;border:2px solid rgba(52,211,153,.4);border-radius:16px;padding:18px;background:radial-gradient(400px 200px at 50% 0,rgba(52,211,153,.08),transparent 70%)}
+  .device .flabel{font-size:12px;font-weight:700;letter-spacing:.08em;color:#6ee7b7;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:7px}
+  .cloud{flex:1 1 220px;border:2px dashed var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:center;opacity:.85}
+  .fbox{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;text-align:center;color:var(--ink)}
+  .fbox small{color:var(--muted);font-size:12.5px}
+  .farrow{text-align:center;color:var(--faint);font-size:12.5px;padding:7px 0}
+  .cloud .fbox{opacity:.55}
+  .never{margin-top:12px;text-align:center;color:#fda4af;font-weight:700;font-size:14px}
+  footer{border-top:1px solid var(--line-soft);padding:28px 0 48px;color:var(--faint);font-size:13.5px;text-align:center}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="index.html"><span class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span> SCORM Guard</a>
+  <div class="navlinks">
+    <a href="index.html#how">How it works</a>
+    <a href="demo.html">Watch it work</a>
+    <a href="guide.html">Guide &amp; FAQ</a>
+    <a href="under-the-hood.html">Under the hood</a>
+    <a class="btn btn-primary" href="index.html#get">Protect your courses</a>
+  </div>
+</div></nav>
+
+<header class="hd"><div class="wrap">
+  <div class="kicker">Under the hood</div>
+  <h1>How SCORM Guard actually works</h1>
+  <p>For the technically curious: the detection algorithm, the signals it scores, and exactly where your data goes (spoiler — nowhere).</p>
+</div></header>
+
+<main class="wrap">
+
+  <p class="lead"><span class="pill">No AI · No cloud</span> &nbsp; SCORM Guard is a small, dependency-free JavaScript program that's injected into your SCORM package. It runs in the learner's browser, watches how the course is being operated, and scores that behaviour with a plain, deterministic algorithm. There's no machine-learning model and no server call — the decision is computed locally, in milliseconds.</p>
+
+  <h2>The detection algorithm</h2>
+  <p>Rather than one spoofable check, SCORM Guard runs many independent <b>signals</b>, each with a weight, and combines them into a single suspicion score. It's deliberately <b>fail-open</b>: it only acts when the combined score is high, so genuine learners are never stopped on a weak hunch.</p>
+
+  <h3>1 · Environment &amp; automation fingerprints</h3>
+  <p>Cheap, high-confidence tells that a browser is being automated rather than driven by a person.</p>
+
+  <h3>2 · Behavioural signals</h3>
+  <p>The heart of it — how a real person operates a page versus how software does. People move a mouse before they click, type with an irregular rhythm, and enter answers by typing. Automation clicks precise coordinates, types too fast or too evenly, and often sets field values directly.</p>
+
+  <h3>3 · Active &ldquo;are you human?&rdquo; check (optional)</h3>
+  <p>A slide-to-verify gate that requires continuous, genuinely-trusted, human-timed pointer movement — easy for a person, awkward for an agent that clicks and sets values.</p>
+
+  <h3>The signals it scores</h3>
+  <table>
+    <tr><th>Signal</th><th>What it looks at</th><th>Weight</th></tr>
+    <tr><td>Automation flag</td><td><code>navigator.webdriver</code> is set</td><td class="w">0.90</td></tr>
+    <tr><td>Automation globals</td><td>Selenium / Puppeteer / Playwright / Phantom hooks</td><td class="w">0.85</td></tr>
+    <tr><td>Headless browser</td><td><code>HeadlessChrome</code> in the user-agent</td><td class="w">0.90</td></tr>
+    <tr><td>DevTools / CDP tell</td><td>debugger serialising <code>Error.stack</code></td><td class="w">0.80</td></tr>
+    <tr><td>Software renderer</td><td>WebGL reports SwiftShader / llvmpipe</td><td class="w">0.60</td></tr>
+    <tr><td>Environment gaps</td><td>missing <code>window.chrome</code>, empty plugins / languages</td><td class="w">0.30&ndash;0.40</td></tr>
+    <tr><td>Synthetic event</td><td>a UI event with <code>isTrusted === false</code></td><td class="w">0.80</td></tr>
+    <tr><td>Answer without typing</td><td>field value injected &mdash; no keystrokes, no paste</td><td class="w">0.90</td></tr>
+    <tr><td>No cursor movement</td><td>a click with no preceding pointer motion</td><td class="w">0.50</td></tr>
+    <tr><td>Robotic typing</td><td>inter-key timing too fast or too uniform</td><td class="w">0.90</td></tr>
+    <tr><td>Failed human check</td><td>slide completed in an inhuman way</td><td class="w">0.96</td></tr>
+  </table>
+
+  <h3>Combining the score</h3>
+  <p>Signals are combined with a &ldquo;probabilistic OR&rdquo;, so independent evidence reinforces itself and the result always stays between 0 and 1:</p>
+  <div class="eq">score = 1 &minus; &Prod; (1 &minus; weight&#7522;)</div>
+  <p>One strong signal, or a few weaker ones together, crosses the block threshold (default <b>0.85</b>). Weak behavioural signals are ignored for a short grace window at the start so a fast, genuine learner isn't flagged. When the score crosses the line, SCORM Guard shows an inescapable message, reports the attempt <b>incomplete</b> to the LMS (SCORM 1.2 <code>lesson_status</code> / 2004 <code>completion_status</code>), and resets the attempt. Every LMS call is wrapped so a failure can never break the course.</p>
+
+  <h2>Where your data goes (nowhere)</h2>
+  <p>This is the part that matters for confidential training. Everything happens inside the learner's browser, on your device:</p>
+
+  <div class="flow">
+    <div class="device">
+      <div class="flabel">&#128274; YOUR DEVICE &mdash; data stays here</div>
+      <div class="fbox">Learner's browser</div>
+      <div class="farrow">&darr; reads mouse / keyboard events locally</div>
+      <div class="fbox">SCORM course + guard.js<br><small>detect &middot; score &middot; decide</small></div>
+      <div class="farrow">&darr; the only thing it talks to</div>
+      <div class="fbox">Your LMS's own SCORM API<br><small>the LMS the learner is already using</small></div>
+    </div>
+    <div class="cloud">
+      <div class="fbox">SCORM&nbsp;Guard servers<br><small>/ any third-party cloud</small></div>
+      <div class="never">&#10007; never contacted</div>
+    </div>
+  </div>
+
+  <p>The guard makes <b>no network requests of its own</b> — no telemetry, no analytics, no &ldquo;phone home.&rdquo; It only calls the SCORM API that the LMS already exposes to the course (to mark the attempt incomplete). Course content, answers and behaviour are processed in memory and discarded.</p>
+
+  <h3>The injector tool is local too</h3>
+  <p>When you protect a course at <a href="index.html#get">scormguard.com</a>, the unzip &rarr; inject &rarr; re-zip happens <b>entirely in your browser</b> with client-side JavaScript. Your <code>.zip</code> is read from disk, modified in memory, and handed back as a download. It is never uploaded. You can even save the tool and run it fully offline.</p>
+
+  <h2>What it can't do (honest limits)</h2>
+  <ul>
+    <li><b>Spoofable flags.</b> &ldquo;Stealth&rdquo; automation can hide things like <code>navigator.webdriver</code> — which is why no single flag decides anything; behaviour backs it up.</li>
+    <li><b>OS-level input.</b> An agent driving real mouse/keyboard at the operating-system level produces genuinely trusted events; only the behavioural and timing signals can catch that, and a sophisticated agent that mimics human timing could slip through.</li>
+    <li><b>AI in another window.</b> A person who reads a question, pastes it into an AI elsewhere, and types the answer back is invisible to any in-course tool — the course never sees the AI. That needs content design (randomised / timed / follow-up questions).</li>
+    <li><b>It's probabilistic.</b> Detection raises the cost of cheating significantly; it is not an absolute guarantee.</li>
+  </ul>
+
+  <div class="note" style="margin-top:24px">Bottom line: a transparent, local algorithm that catches the common cases well, is honest about the hard ones, and never sends your courses anywhere.</div>
+
+</main>
+
+<footer><div class="wrap">SCORM Guard &middot; <a href="https://scormguard.com">scormguard.com</a> &middot; <a href="demo.html">Watch it work</a> &middot; <a href="guide.html">Guide &amp; FAQ</a></div></footer>
+</body>
+</html>
