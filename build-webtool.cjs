@@ -103,7 +103,6 @@ const html = `<!doctype html>
   .chips.expanded{max-height:none;overflow:visible}
   .chip{display:inline-flex;align-items:center;gap:8px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);color:var(--ink);border-radius:999px;padding:6px 13px;font-size:12.5px;white-space:nowrap;max-width:260px}
   .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chip .sz{color:var(--faint);flex:0 0 auto}
   .chip .tick{color:#34d399;font-weight:800;flex:0 0 auto}
   .chip.more{background:rgba(255,255,255,.05);border-color:var(--line);color:var(--muted);cursor:pointer;font-weight:700}
   .chip.more:hover{color:#fff;border-color:rgba(255,255,255,.25)}
@@ -252,8 +251,8 @@ const html = `<!doctype html>
 
   function makeChip(f) {
     var c = document.createElement('span');
-    c.className = 'chip'; c.title = f.name + ' — ' + fmtSize(f.size);
-    c.innerHTML = '<span class="tick">&#10003;</span><span class="nm">' + esc(f.name.replace(/\\.zip$/i, '')) + '</span><span class="sz">' + fmtSize(f.size) + '</span>';
+    c.className = 'chip'; c.title = f.name;
+    c.innerHTML = '<span class="tick">&#10003;</span><span class="nm">' + esc(f.name.replace(/\\.zip$/i, '')) + '</span>';
     return c;
   }
 
