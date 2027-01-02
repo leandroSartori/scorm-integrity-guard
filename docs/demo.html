@@ -27,13 +27,13 @@
   header.hd h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin:12px 0 8px;font-weight:800}
   header.hd p{color:var(--muted);margin:0;font-size:17px;max-width:620px}
   main{padding:26px 0 70px}
-  .shot{margin:0 0 34px}
+  .shot{margin:0 0 64px}
   .shot .frame{position:relative;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:14px;overflow:hidden}
   .shot .frame img{display:block;width:100%}
   .shot.empty .frame{min-height:240px;border-style:dashed;border-color:rgba(125,211,252,.25);display:grid;place-items:center}
   .shot.empty .frame img{display:none}
   .shot.empty .frame::after{content:"Demo GIF coming soon";color:var(--faint);font-size:14px}
-  .shot figcaption{margin-top:12px;color:var(--muted);font-size:15px}
+  .shot figcaption{margin:0 0 14px;color:var(--muted);font-size:16px}
   .shot figcaption b{color:var(--ink)}
   .cta-row{text-align:center;margin:10px 0 0}
   .cta-lg{display:inline-block;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#05101f;font-weight:700;padding:14px 26px;border-radius:12px;text-decoration:none}
@@ -67,18 +67,18 @@
        (demo-protect.gif, demo-detect.gif, demo-restart.gif). The placeholder disappears automatically. -->
 
   <figure class="shot">
-    <div class="frame"><img src="demo-protect.gif" alt="Protecting a SCORM course" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
     <figcaption><b>1 · Protect a course.</b> Drop a SCORM <code>.zip</code>, choose the protections, and download the guarded copy — all in the browser, nothing uploaded.</figcaption>
+    <div class="frame"><img src="demo-protect.gif" alt="Protecting a SCORM course" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
   </figure>
 
   <figure class="shot">
-    <div class="frame"><img src="demo-detect.gif" alt="SCORM Guard detecting an AI agent" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
     <figcaption><b>2 · Catch an AI.</b> An AI agent starts completing the course — the suspicion score climbs and SCORM Guard blocks it the moment it's sure.</figcaption>
+    <div class="frame"><img src="demo-detect.gif" alt="SCORM Guard detecting an AI agent" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
   </figure>
 
   <figure class="shot">
-    <div class="frame"><img src="demo-restart.gif" alt="Blocked attempt and restart" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
     <figcaption><b>3 · Stopped &amp; reset.</b> The course is blocked with an inescapable message; the attempt is reported incomplete and reset to zero for a fresh, human start.</figcaption>
+    <div class="frame"><img src="demo-restart.gif" alt="Blocked attempt and restart" loading="lazy" onerror="this.closest('.shot').classList.add('empty')"></div>
   </figure>
 
   <div class="cta-row">
