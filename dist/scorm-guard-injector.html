@@ -15,7 +15,7 @@
   body{display:flex;flex-direction:column}
   .appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;
     height:56px;padding:0 18px;background:rgba(6,10,22,.75);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-  .brand{display:flex;align-items:center;gap:10px}
+  .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none}
   .brand .mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
   .brand .title{font-weight:700;font-size:16px;letter-spacing:-.01em}
   .appmeta{font-size:12.5px;color:var(--faint)}
@@ -70,6 +70,13 @@
   .bar.active .fill{background:linear-gradient(90deg,var(--cyan),var(--blue),var(--cyan));background-size:200% 100%;animation:barflow 1.1s linear infinite}
   @keyframes barflow{0%{background-position:0 0}100%{background-position:200% 0}}
   .frow.working{border-color:rgba(56,189,248,.4)}.frow.working .st{color:var(--cyan-bright)}
+  .chips{display:none;flex-wrap:wrap;gap:8px;overflow:hidden;max-height:36px;margin-top:14px}
+  .chips.expanded{max-height:none;overflow:visible}
+  .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);color:var(--cyan-bright);border-radius:999px;padding:6px 13px;font-size:12.5px;white-space:nowrap;max-width:220px}
+  .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip .tick{color:#34d399;font-weight:800;flex:0 0 auto}
+  .chip.more{background:rgba(255,255,255,.05);border-color:var(--line);color:var(--muted);cursor:pointer;font-weight:700}
+  .chip.more:hover{color:#fff;border-color:rgba(255,255,255,.25)}
   .steps{margin:28px 2px 0;font-size:14px;color:var(--muted);line-height:1.7}
   .steps b{color:var(--ink)}
   footer{margin-top:30px;font-size:12.5px;color:var(--faint);text-align:center}
@@ -78,7 +85,7 @@
 </head>
 <body>
 <header class="appbar">
-  <div class="brand"><span class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><span class="title">SCORM Guard</span></div>
+  <a class="brand" href="https://scormguard.com" aria-label="SCORM Guard — home"><span class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><span class="title">SCORM Guard</span></a>
   <div class="appmeta">v0.4.0 &middot; <a href="https://scormguard.com">scormguard.com</a></div>
 </header>
 
@@ -92,6 +99,7 @@
       <p><strong>Drag your SCORM .zip files here</strong><br>or click to choose &mdash; one or several</p>
     </div>
     <input type="file" id="file" accept=".zip,application/zip" multiple>
+    <div class="chips" id="chips"></div>
 
     <div class="sec">Protections</div>
     <div id="options"></div>
@@ -1115,6 +1123,7 @@
   var drop = document.getElementById('drop');
   var fileInput = document.getElementById('file');
   var result = document.getElementById('result');
+  var chips = document.getElementById('chips');
 
   // Declarative list of security resources. Add a new protection here and it
   // appears in the UI and flows into the guard config automatically.
@@ -1153,6 +1162,7 @@
     if (e.dataTransfer.files && e.dataTransfer.files.length) stageFiles(e.dataTransfer.files);
   });
   fileInput.addEventListener('change', function () { if (fileInput.files.length) stageFiles(fileInput.files); });
+  window.addEventListener('resize', function () { if (staged.length) renderChips(staged); });
 
   function buildConfig() {
     var cfg = { mode: 'block' };
@@ -1169,6 +1179,7 @@
   var MIN_STEP_MS = 450;     // minimum visible time per file, so progress feels real
   var batchNote = '';
   var staged = [];
+  var chipsExpanded = false;
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -1204,18 +1215,48 @@
 
   function fmtSize(b) { return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
 
-  function reset() { staged = []; batchNote = ''; try { fileInput.value = ''; } catch (e) {} result.className = 'result'; result.innerHTML = ''; }
+  function makeChip(f) {
+    var c = document.createElement('span');
+    c.className = 'chip'; c.title = f.name;
+    c.innerHTML = '<span class="tick">&#10003;</span> ' + fmtSize(f.size);
+    return c;
+  }
+
+  // Small chips below the drop box: one per file (tick + size). If they don't
+  // all fit on one row, the overflow collapses into a clickable "+N" chip.
+  function renderChips(files) {
+    if (!chips) return;
+    chips.innerHTML = '';
+    if (!files || !files.length) { chips.style.display = 'none'; return; }
+    chips.style.display = 'flex';
+    chips.classList.toggle('expanded', chipsExpanded);
+    files.forEach(function (f) { chips.appendChild(makeChip(f)); });
+    if (chipsExpanded) return;
+    var kids = [].slice.call(chips.children);
+    var top = kids[0].offsetTop, firstWrap = -1, i;
+    for (i = 0; i < kids.length; i++) { if (kids[i].offsetTop > top) { firstWrap = i; break; } }
+    if (firstWrap === -1) return;                 // everything fits on one row
+    for (i = kids.length - 1; i >= firstWrap; i--) chips.removeChild(kids[i]);
+    var hidden = files.length - firstWrap;
+    var plus = document.createElement('span');
+    plus.className = 'chip more'; plus.textContent = '+' + hidden; plus.title = 'Show all ' + files.length;
+    plus.addEventListener('click', function () { chipsExpanded = true; renderChips(files); });
+    chips.appendChild(plus);
+    while (plus.offsetTop > top && chips.children.length > 1) {
+      chips.removeChild(chips.children[chips.children.length - 2]);
+      hidden++; plus.textContent = '+' + hidden;
+    }
+  }
+
+  function reset() { staged = []; batchNote = ''; chipsExpanded = false; try { fileInput.value = ''; } catch (e) {} result.className = 'result'; result.innerHTML = ''; renderChips([]); }
 
   // Staged view: files chosen but not yet processed — shows a Submit button.
   function renderStaged() {
     var n = staged.length;
-    var rows = staged.map(function (f) {
-      return '<div class="frow"><span class="nm">' + esc(f.name) + '</span><span class="st">' + fmtSize(f.size) + '</span></div>';
-    }).join('');
     var head = '<div class="batchhead"><span>' + n + ' course' + (n === 1 ? '' : 's') + ' ready</span>' +
       '<a class="mini ghost" id="clearbtn" href="#">Clear</a></div>';
     result.className = 'result show';
-    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head + rows +
+    result.innerHTML = (batchNote ? '<div class="batchnote">' + esc(batchNote) + '</div>' : '') + head +
       '<button class="go" id="gobtn">&#128737;&#65039; Protect ' + n + ' course' + (n === 1 ? '' : 's') + '</button>';
     document.getElementById('gobtn').addEventListener('click', runBatch);
     document.getElementById('clearbtn').addEventListener('click', function (e) { e.preventDefault(); reset(); });
@@ -1264,6 +1305,8 @@
     batchNote = '';
     if (zips.length > MAX_FILES) { batchNote = 'Showing the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; zips = zips.slice(0, MAX_FILES); }
     staged = zips;
+    chipsExpanded = false;
+    renderChips(staged);
     renderStaged();
   }
 
@@ -1272,6 +1315,7 @@
   function runBatch() {
     var items = staged.map(function (f) { return { name: f.name, file: f, state: 'queued' }; });
     staged = [];
+    renderChips([]);
     var total = items.length;
     renderProgress(items, 0, false);
 
