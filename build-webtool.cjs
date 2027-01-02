@@ -89,7 +89,7 @@ const html = `<!doctype html>
   .go.ghost{background:rgba(255,255,255,.05);color:var(--ink);box-shadow:none;border:1px solid var(--line);font-weight:600}
   @keyframes sgGlow{
     0%,100%{box-shadow:0 0 0 0 rgba(56,189,248,0),0 14px 34px -12px rgba(56,189,248,.7)}
-    50%{box-shadow:0 0 30px 7px rgba(56,189,248,.5),0 18px 42px -10px rgba(79,124,255,.9)}
+    50%{box-shadow:0 0 15px 3px rgba(56,189,248,.45),0 16px 38px -10px rgba(79,124,255,.85)}
   }
   .go:not(.ghost){animation:sgGlow 2.2s ease-in-out infinite}
   .go:not(.ghost):hover{animation:none}
