@@ -75,11 +75,14 @@ test('mode and threshold flow into the embedded config', () => {
   assert.ok(idx.indexOf('"blockThreshold":0.7') !== -1);
 });
 
-test('re-injecting an already-protected package skips (idempotent)', () => {
+test('re-injecting an already-protected package UPDATES it (one guard, no duplication)', () => {
   const first = injectIntoZip(fixtureZip(), {}).output;
   const second = injectIntoZip(first, {});
-  assert.strictEqual(second.report.targets.length, 0);
-  assert.ok(second.report.skipped.length >= 1);
+  assert.ok(second.report.targets.length >= 1, 'should re-inject (update), not skip');
+  assert.ok(second.report.updated >= 1, 'should report it as an update');
+  const idx = strFromU8(unzipSync(new Uint8Array(second.output))['index.html']);
+  assert.strictEqual((idx.match(/SIG-INJECTED/g) || []).length, 1, 'exactly one injected block');
+  assert.strictEqual((idx.match(/function createGuard/g) || []).length, 1, 'exactly one guard copy');
 });
 
 test('output is a valid zip that round-trips', () => {

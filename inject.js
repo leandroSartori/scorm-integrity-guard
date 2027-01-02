@@ -47,10 +47,10 @@ function injectIntoZip(zipBuffer, options) {
   const manifestText = manifestKey ? strFromU8(files[manifestKey]) : null;
   const targets = core.collectTargets(names, manifestText, !!options.manifestOnly);
 
-  const report = { version: version, mode: cfg.mode, targets: [], skipped: [], totalHtml: names.filter(n => /\.html?$/i.test(n)).length };
+  const report = { version: version, mode: cfg.mode, targets: [], skipped: [], updated: 0, totalHtml: names.filter(n => /\.html?$/i.test(n)).length };
   targets.forEach(name => {
     const res = core.injectHtml(strFromU8(files[name]), injection);
-    if (res.injected) { files[name] = strToU8(res.html); report.targets.push(name); }
+    if (res.injected) { files[name] = strToU8(res.html); report.targets.push(name); if (res.updated) report.updated++; }
     else report.skipped.push({ name: name, reason: res.reason });
   });
 
@@ -79,12 +79,13 @@ if (require.main === module) {
   }
   if (!input) { console.error('error: no input zip given'); process.exit(1); }
   if (!fs.existsSync(input)) { console.error('error: file not found: ' + input); process.exit(1); }
-  if (!out) out = input.replace(/\.zip$/i, '') + '-protected.zip';
+  if (!out) out = input.replace(/\.zip$/i, '').replace(/-protected$/i, '') + '-protected.zip';
 
   try {
     const { output, report } = injectIntoZip(fs.readFileSync(input), opts);
     fs.writeFileSync(out, output);
     console.log('SCORM Guard v' + report.version + ' — mode: ' + report.mode);
+    if (report.updated) console.log('Found an existing SCORM Guard — updated it in ' + report.updated + ' page(s).');
     console.log('Injected into ' + report.targets.length + ' of ' + report.totalHtml + ' HTML page(s):');
     report.targets.forEach(t => console.log('  + ' + t));
     report.skipped.forEach(s => console.log('  - skipped ' + s.name + ' (' + s.reason + ')'));

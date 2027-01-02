@@ -26,13 +26,26 @@
     );
   }
 
+  // Matches a previously-injected block (marker comment + config script + guard
+  // script), for both the current "SCORM Guard" and the older "SCORM Integrity
+  // Guard" banners — so re-protecting an already-guarded course UPDATES it.
+  var STRIP = /\n?<!--SIG-INJECTED[\s\S]*?\/\*! SCORM (?:Integrity )?Guard \*\/[\s\S]*?<\/script>\s*/ig;
+
+  function stripInjection(html) { return html.replace(STRIP, ''); }
+
   function injectHtml(html, injection) {
-    if (html.indexOf(MARKER) !== -1) return { html: html, injected: false, reason: 'already injected' };
+    // If the page is already protected, remove the old guard first and re-inject
+    // the current version (keeps exactly one copy; applies any updates).
+    var wasInjected = html.indexOf(MARKER) !== -1;
+    if (wasInjected) {
+      html = stripInjection(html);
+      if (html.indexOf(MARKER) !== -1) return { html: html, injected: false, reason: 'already protected (could not update)' };
+    }
     var m = html.match(/<head[^>]*>/i);
-    if (m) { var a = m.index + m[0].length; return { html: html.slice(0, a) + injection + html.slice(a), injected: true, where: 'after <head>' }; }
+    if (m) { var a = m.index + m[0].length; return { html: html.slice(0, a) + injection + html.slice(a), injected: true, updated: wasInjected, where: 'after <head>' }; }
     m = html.match(/<html[^>]*>/i);
-    if (m) { var b = m.index + m[0].length; return { html: html.slice(0, b) + injection + html.slice(b), injected: true, where: 'after <html>' }; }
-    return { html: injection + html, injected: true, where: 'prepended' };
+    if (m) { var b = m.index + m[0].length; return { html: html.slice(0, b) + injection + html.slice(b), injected: true, updated: wasInjected, where: 'after <html>' }; }
+    return { html: injection + html, injected: true, updated: wasInjected, where: 'prepended' };
   }
 
   function parseManifestHrefs(xml) {
@@ -70,6 +83,7 @@
     guardVersion: guardVersion,
     buildInjection: buildInjection,
     injectHtml: injectHtml,
+    stripInjection: stripInjection,
     parseManifestHrefs: parseManifestHrefs,
     collectTargets: collectTargets
   };

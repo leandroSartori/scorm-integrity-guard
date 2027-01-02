@@ -237,12 +237,13 @@ const html = `<!doctype html>
     var targets = core.collectTargets(names, fflate.strFromU8(files[manifestKey]), false);
     if (!targets.length) throw new Error('no course pages found inside');
     var injection = core.buildInjection(guardSource, buildConfig());
-    var pages = 0;
+    var pages = 0, updated = false;
     targets.forEach(function (n) {
       var r = core.injectHtml(fflate.strFromU8(files[n]), injection);
-      if (r.injected) { files[n] = fflate.strToU8(r.html); pages++; }
+      if (r.injected) { files[n] = fflate.strToU8(r.html); pages++; if (r.updated) updated = true; }
     });
-    return { out: fflate.zipSync(files, { level: 6 }), outName: name.replace(/\\.zip$/i, '') + '-protected.zip', pages: pages };
+    var base = name.replace(/\\.zip$/i, '').replace(/-protected$/i, '');  // avoid "...-protected-protected.zip"
+    return { out: fflate.zipSync(files, { level: 6 }), outName: base + '-protected.zip', pages: pages, updated: updated };
   }
 
   function triggerDownload(url, name) {
@@ -308,7 +309,7 @@ const html = `<!doctype html>
       else if (it.state === 'working') { st = 'Protecting…'; cls = 'working'; }
       else if (it.state === 'ok') {
         ok++; bundleBytes += it.out.length; cls = 'ok';
-        st = 'Protected · ' + it.pages + ' page' + (it.pages === 1 ? '' : 's');
+        st = (it.updated ? 'Updated · ' : 'Protected · ') + it.pages + ' page' + (it.pages === 1 ? '' : 's');
         right = '<a class="mini" href="' + it.url + '" download="' + esc(it.outName) + '">Download</a>';
       } else { errc++; cls = 'err'; st = 'Skipped · ' + esc(it.error); }
       return '<div class="frow ' + cls + '"><span class="nm">' + esc(it.name) + '</span><span class="st">' + st + '</span>' + right + '</div>';
@@ -379,7 +380,7 @@ const html = `<!doctype html>
         readBytes(it.file).then(function (bytes) {
           try {
             var r = protectBytes(it.name, bytes); bytes = null;
-            it.state = 'ok'; it.out = r.out; it.pages = r.pages; it.outName = r.outName;
+            it.state = 'ok'; it.out = r.out; it.pages = r.pages; it.outName = r.outName; it.updated = r.updated;
             it.url = URL.createObjectURL(new Blob([r.out], { type: 'application/zip' }));
           } catch (err) { it.state = 'err'; it.error = (err && err.message) ? err.message : 'could not process'; }
           step();
