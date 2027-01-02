@@ -1307,14 +1307,19 @@
 
   // Choose files -> stage them (don't process yet; wait for the Protect button).
   function stageFiles(fileList) {
-    var zips = Array.prototype.slice.call(fileList).filter(function (f) { return /\.zip$/i.test(f.name); });
-    if (!zips.length) { showErr('Please choose SCORM course files (.zip).'); return; }
+    var incoming = Array.prototype.slice.call(fileList).filter(function (f) { return /\.zip$/i.test(f.name); });
+    if (!incoming.length) { if (!staged.length) showErr('Please choose SCORM course files (.zip).'); return; }
+    // Add to the existing selection so picking files one at a time (or in
+    // several drops) accumulates. Skip duplicates by name + size.
+    incoming.forEach(function (f) {
+      if (!staged.some(function (s) { return s.name === f.name && s.size === f.size; })) staged.push(f);
+    });
     batchNote = '';
-    if (zips.length > MAX_FILES) { batchNote = 'Showing the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; zips = zips.slice(0, MAX_FILES); }
-    staged = zips;
+    if (staged.length > MAX_FILES) { batchNote = 'Keeping the first ' + MAX_FILES + ' files (the rest were skipped to keep things stable).'; staged = staged.slice(0, MAX_FILES); }
     chipsExpanded = false;
     renderChips(staged);
     renderStaged();
+    try { fileInput.value = ''; } catch (e) {}  // allow re-picking the same file next time
   }
 
   // Protect button -> process strictly one at a time, moving a progress bar.
