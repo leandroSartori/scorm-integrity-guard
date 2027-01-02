@@ -313,6 +313,20 @@ test('a real text field filled without typing still scores 0.90', () => {
   assert.ok(SIG.combineScore(t.signals()) >= 0.85);
 });
 
+test('autocorrect / suggestions / drag / dictation (inputType) are NOT programmatic-fill', () => {
+  ['insertReplacementText', 'insertFromDrop', 'insertFromYank', 'insertCompositionText', 'insertFromPaste'].forEach(function (it) {
+    const t = new SIG.BehavioralTracker();
+    t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 20, inputType: it });
+    assert.strictEqual(t.signals().length, 0, it + ' should not be flagged');
+  });
+});
+
+test('a bare value-set (empty inputType) is still programmatic-fill', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 20, inputType: '' });
+  assert.ok(t.signals().some(s => s.id === 'programmatic-fill'));
+});
+
 test('warn (watch-only) mode makes NO LMS calls', () => {
   const calls = [];
   const win = fakeWindow({ API_1484_11: {

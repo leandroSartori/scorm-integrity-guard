@@ -25,7 +25,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.5.1';
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -464,6 +464,10 @@
         // Radios, checkboxes, dropdowns, sliders etc. are never typed into, so an
         // `input` event from them is normal human use, not a programmatic fill.
         if (isChoiceControl(evt.target)) break;
+        // Autocorrect, writing suggestions, drag-drop, dictation/IME and paste
+        // put text in without typing, but are human — they carry an inputType a
+        // programmatic value-set doesn't.
+        if (evt.inputType && HUMAN_INPUT_TYPES[evt.inputType]) break;
         var grew = typeof evt.valueDelta === 'number' ? evt.valueDelta : 0;
         var noType = (this.lastKeyDownAt === 0 || (now - this.lastKeyDownAt) > 300);
         var noPaste = (this.lastPasteAt === 0 || (now - this.lastPasteAt) > 500);
@@ -472,6 +476,15 @@
         }
         break;
     }
+  };
+
+  // InputEvent.inputType values that mean text appeared without key-by-key
+  // typing but by a genuine human action — autocorrect / writing suggestions,
+  // drag-drop, IME or dictation composition, and paste. A programmatic value-set
+  // has an empty/absent inputType, so these are safe to exempt.
+  var HUMAN_INPUT_TYPES = {
+    insertReplacementText: 1, insertFromDrop: 1, insertFromYank: 1,
+    insertFromPaste: 1, insertFromPasteAsQuotation: 1, insertCompositionText: 1
   };
 
   // Controls you pick/toggle rather than type into — their `input` events are
@@ -974,7 +987,7 @@
     doc.addEventListener('input', function (e) {
       var tgt = e.target, cur = (tgt && typeof tgt.value === 'string') ? tgt.value.length : 0, before = 0;
       if (prev) { before = prev.get(tgt) || 0; prev.set(tgt, cur); }
-      tracker.handleEvent({ type: 'input', isTrusted: e.isTrusted, target: tgt, valueDelta: cur - before, timeStamp: e.timeStamp });
+      tracker.handleEvent({ type: 'input', isTrusted: e.isTrusted, target: tgt, valueDelta: cur - before, timeStamp: e.timeStamp, inputType: e.inputType });
     }, true);
   }
 
