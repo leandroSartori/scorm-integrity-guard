@@ -39,7 +39,7 @@ function injectIntoZip(zipBuffer, options) {
   const cfg = { mode: options.mode || 'block' };
   if (options.threshold != null) cfg.blockThreshold = Number(options.threshold);
   const version = core.guardVersion(guardSource);
-  const injection = core.buildInjection(guardSource, cfg);
+  const injection = core.asciiEscape(core.buildInjection(guardSource, cfg));
 
   const files = unzipSync(new Uint8Array(zipBuffer));
   const names = Object.keys(files);
@@ -49,8 +49,10 @@ function injectIntoZip(zipBuffer, options) {
 
   const report = { version: version, mode: cfg.mode, targets: [], skipped: [], updated: 0, totalHtml: names.filter(n => /\.html?$/i.test(n)).length };
   targets.forEach(name => {
-    const res = core.injectHtml(strFromU8(files[name]), injection);
-    if (res.injected) { files[name] = strToU8(res.html); report.targets.push(name); if (res.updated) report.updated++; }
+    const page = core.decodePage(files[name], strFromU8);
+    if (!page) { report.skipped.push({ name: name, reason: 'unsupported encoding (UTF-16)' }); return; }
+    const res = core.injectHtml(page.text, injection);
+    if (res.injected) { files[name] = strToU8(res.html, page.latin1); report.targets.push(name); if (res.updated) report.updated++; }
     else report.skipped.push({ name: name, reason: res.reason });
   });
 

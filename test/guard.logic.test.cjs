@@ -110,22 +110,18 @@ test('group toggles disable a family', () => {
 });
 
 // --- behavioural tracker ---------------------------------------------------
-test('untrusted event is flagged (sticky) and strong', () => {
+test('untrusted event is flagged but weak (course scripts dispatch these too)', () => {
   const t = new SIG.BehavioralTracker();
   t.handleEvent({ type: 'click', isTrusted: false, target: { tagName: 'BUTTON' } });
   const s = t.signals();
   assert.ok(s.some(x => x.id === 'untrusted-event'));
-  assert.ok(SIG.combineScore(s) >= 0.8);
+  assert.ok(SIG.combineScore(s) < 0.85, 'a single scripted event must not block');
 });
-test('programmatic fill (value jump, no typing) is flagged', () => {
+test('a script-set value (untrusted input) is programmatic-fill and blocks alone', () => {
   const t = new SIG.BehavioralTracker();
-  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'TEXTAREA', value: 'a long pasted answer' }, valueDelta: 20 });
+  t.handleEvent({ type: 'input', isTrusted: false, target: { tagName: 'TEXTAREA' }, valueDelta: 20 });
   assert.ok(t.signals().some(x => x.id === 'programmatic-fill'));
-});
-test('programmatic fill blocks on its own (an agent entering answers)', () => {
-  const t = new SIG.BehavioralTracker();
-  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'TEXTAREA' }, valueDelta: 20 });
-  assert.ok(SIG.combineScore(t.signals()) >= 0.85, 'programmatic-fill should block alone');
+  assert.ok(SIG.combineScore(t.signals()) >= 0.85, 'a scripted fill should block alone');
 });
 test('human paste is NOT flagged as programmatic-fill', () => {
   const t = new SIG.BehavioralTracker();
@@ -306,11 +302,17 @@ test('choosing radio/checkbox/select/range adds NO score (critical false-block f
   assert.strictEqual(SIG.combineScore(t.signals()), 0);
 });
 
-test('a real text field filled without typing still scores 0.90', () => {
+test('browser autofill (trusted, no inputType) is weak and never blocks alone', () => {
   const t = new SIG.BehavioralTracker();
   t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 20 });
-  assert.ok(t.signals().some(s => s.id === 'programmatic-fill'));
-  assert.ok(SIG.combineScore(t.signals()) >= 0.85);
+  assert.ok(t.signals().some(s => s.id === 'autofill'));
+  assert.ok(SIG.combineScore(t.signals()) < 0.85);
+});
+test('a whole answer inserted at once (bulk-insert) needs another signal', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 30, inputType: 'insertText' });
+  assert.ok(t.signals().some(s => s.id === 'bulk-insert'));
+  assert.ok(SIG.combineScore(t.signals()) < 0.85, 'bulk-insert alone must not block');
 });
 
 test('autocorrect / suggestions / drag / dictation (inputType) are NOT programmatic-fill', () => {
@@ -321,10 +323,44 @@ test('autocorrect / suggestions / drag / dictation (inputType) are NOT programma
   });
 });
 
-test('a bare value-set (empty inputType) is still programmatic-fill', () => {
+test('emoji picker / cut / undo never add a blocking signal (v0.6.0)', () => {
+  const emoji = new SIG.BehavioralTracker();
+  emoji.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 2, inputType: 'insertText' });
+  assert.strictEqual(emoji.signals().length, 0, 'a short trusted insert (emoji) should not flag');
+  const cut = new SIG.BehavioralTracker();
+  cut.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 8, inputType: 'deleteByCut' });
+  assert.strictEqual(cut.signals().length, 0, 'a cut should not flag');
+  const undo = new SIG.BehavioralTracker();
+  undo.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 8, inputType: 'historyUndo' });
+  assert.strictEqual(undo.signals().length, 0, 'an undo should not flag');
+});
+test('bulk-insert + robotic scrolling together do block', () => {
   const t = new SIG.BehavioralTracker();
-  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 20, inputType: '' });
-  assert.ok(t.signals().some(s => s.id === 'programmatic-fill'));
+  t.handleEvent({ type: 'input', isTrusted: true, target: { tagName: 'INPUT', type: 'text' }, valueDelta: 30, inputType: 'insertText' });
+  wheel(t, 0, 600); wheel(t, 400, 600); wheel(t, 800, 600); moveMouse(t, 0, 0, 1000);
+  assert.ok(SIG.combineScore(t.signals()) >= 0.85);
+});
+test('one scripted (untrusted) click + a paste stays below the block threshold', () => {
+  const t = new SIG.BehavioralTracker();
+  t.handleEvent({ type: 'click', isTrusted: false, target: { tagName: 'BUTTON' } });
+  t.handleEvent({ type: 'paste', isTrusted: true, target: { tagName: 'TEXTAREA' } });
+  assert.ok(SIG.combineScore(t.signals()) < 0.85, 'course-script click + paste must not block');
+});
+test('Android WebView scores 0 on load (missing-chrome excluded)', () => {
+  const nav = cleanNavigator();
+  nav.userAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+  const env = { navigator: nav, window: fakeWindow(), document: fakeDocument() };  // fakeWindow has no .chrome
+  const signals = SIG.runStaticDetectors(env, SIG.DEFAULTS.groups);
+  assert.strictEqual(SIG.combineScore(signals), 0, 'WebView flagged: ' + JSON.stringify(signals.map(s => s.id)));
+});
+test('reportIncomplete writes the note to comments, NOT suspend_data', () => {
+  const calls = [];
+  const win = fakeWindow({ API_1484_11: { SetValue: (k, v) => { calls.push([k, v]); return 'true'; }, Commit: () => 'true' } });
+  const b = new SIG.ScormBridge(win);
+  b.reportIncomplete({ setIncomplete: true, writeNote: true }, 'SIG:0.6.0 blocked');
+  assert.ok(!calls.some(c => c[0] === 'cmi.suspend_data' && /SIG:/.test(c[1])), 'note must NOT go to suspend_data');
+  assert.ok(calls.some(c => c[0] === 'cmi.suspend_data' && c[1] === ''), 'suspend_data should be cleared');
+  assert.ok(calls.some(c => /comments/.test(c[0]) && /SIG:/.test(c[1])), 'note should go to the comments field');
 });
 
 test('warn (watch-only) mode makes NO LMS calls', () => {

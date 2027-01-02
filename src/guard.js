@@ -25,7 +25,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.5.1';
+  var VERSION = '0.6.0';
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -236,7 +236,9 @@
     try {
       var n = env.navigator, w = env.window;
       var ua = (n && n.userAgent) || '';
-      if (/Chrome\//.test(ua) && !/Edg\//.test(ua) && w && !w.chrome) {
+      // Exclude Android WebViews ("; wv)"), which legitimately lack window.chrome
+      // and are common in LMS mobile apps.
+      if (/Chrome\//.test(ua) && !/Edg\/|; wv\)/.test(ua) && w && !w.chrome) {
         return sig('missing-chrome', 'window.chrome missing on Chrome UA', 'environment', 0.4);
       }
     } catch (e) {}
@@ -385,9 +387,10 @@
       this.firstInteractionAt = now;
     }
 
-    // Untrusted events = events synthesised by page-level JS injection.
+    // Untrusted events = events synthesised by page-level JS injection. Ordinary
+    // course code dispatches these too (e.g. .click()), so it's weak evidence.
     if (evt.isTrusted === false) {
-      this._set(sig('untrusted-event', 'Synthetic (untrusted) UI event', 'behavioral', 0.8, { type: evt.type }));
+      this._set(sig('untrusted-event', 'Synthetic (untrusted) UI event', 'behavioral', 0.5, { type: evt.type }));
     }
 
     // Prefer the event's own high-resolution timeStamp (sub-ms, monotonic); only
@@ -468,11 +471,23 @@
         // put text in without typing, but are human — they carry an inputType a
         // programmatic value-set doesn't.
         if (evt.inputType && HUMAN_INPUT_TYPES[evt.inputType]) break;
+        // Cutting, deleting and undo/redo are not answers being entered.
+        if (/^(delete|history)/.test(evt.inputType || '')) break;
         var grew = typeof evt.valueDelta === 'number' ? evt.valueDelta : 0;
         var noType = (this.lastKeyDownAt === 0 || (now - this.lastKeyDownAt) > 300);
         var noPaste = (this.lastPasteAt === 0 || (now - this.lastPasteAt) > 500);
         if (grew > 1 && noType && noPaste) {
-          this._set(sig('programmatic-fill', 'Field filled without typing or pasting', 'behavioral', 0.9, { grew: grew }));
+          if (evt.isTrusted !== true) {
+            // A script set the value: near-certain automation — blocks alone.
+            this._set(sig('programmatic-fill', 'Field filled without typing or pasting', 'behavioral', 0.9, { grew: grew }));
+          } else if (!evt.inputType) {
+            // Browser autofill looks like this, so it's weak evidence only.
+            this._set(sig('autofill', 'Field filled by the browser', 'behavioral', 0.3, { grew: grew }));
+          } else if (grew > 12) {
+            // Agents insert whole answers this way, but so can dictation — needs
+            // one more robotic signal. Short inserts (emoji picker) are ignored.
+            this._set(sig('bulk-insert', 'Whole answer inserted at once', 'behavioral', 0.6, { grew: grew }));
+          }
         }
         break;
     }
@@ -600,12 +615,11 @@
       }
     }
     if (opts.writeNote && note) {
-      if (this.version === '2004') {
-        this._set('cmi.suspend_data', note);
-      } else {
-        this._set('cmi.suspend_data', note);
-        this._set('cmi.core.lesson_status', 'incomplete');
-      }
+      // Don't write the note into suspend_data — courses parse that field on
+      // launch and may fail on unexpected text. Clear it and use the comments
+      // field instead (not every LMS keeps comments, so the note may be lost).
+      this._set('cmi.suspend_data', '');
+      this._set(this.version === '2004' ? 'cmi.comments_from_learner.0.comment' : 'cmi.comments', note);
     }
     this._commit();
     return true;
@@ -744,7 +758,7 @@
     overlay.appendChild(card);
     (doc.body || doc.documentElement).appendChild(overlay);
 
-    var dragging = false, startX = 0, startLeft = 0, startTime = 0, moves = 0, trusted = true;
+    var dragging = false, startX = 0, startLeft = 0, startTime = 0, moves = 0, trusted = true, fastFails = 0;
     function W() { return track.offsetWidth || 300; }
     function HW() { return handle.offsetWidth || 58; }
     function maxX() { return Math.max(0, W() - HW()); }
@@ -768,6 +782,9 @@
       var stats = { reachedEnd: curLeft() >= maxX() - 4, moves: moves, allTrusted: trusted, durationMs: Date.now() - startTime };
       var res = evaluateChallenge(stats, hc);
       if (res.pass) { cleanup(); if (onPass) onPass(); }
+      // People flick quickly too: give real input two retries; only synthetic
+      // (untrusted) input is blocked on the first try.
+      else if (res.agent && res.reason !== 'synthetic-input' && ++fastFails < 3) { setLeft(0); label.textContent = 'A little slower, please  →'; }
       else if (res.agent) { cleanup(); if (onFail) onFail(res); }
       else { setLeft(0); label.textContent = res.reason === 'too-slow' ? 'Try again — one smooth slide  →' : 'Slide ALL the way  →'; }
     }
@@ -984,6 +1001,12 @@
     doc.addEventListener('wheel', function (e) { tracker.handleEvent(e); }, { capture: true, passive: true });
     // `input` needs a value delta we compute from the previous value.
     var prev = new WeakMap ? new WeakMap() : null;
+    // Start from whatever is already in the field (e.g. a restored answer), not
+    // from zero — otherwise cutting/editing looks like a big "fill".
+    doc.addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (prev && t && typeof t.value === 'string' && !prev.has(t)) prev.set(t, t.value.length);
+    }, true);
     doc.addEventListener('input', function (e) {
       var tgt = e.target, cur = (tgt && typeof tgt.value === 'string') ? tgt.value.length : 0, before = 0;
       if (prev) { before = prev.get(tgt) || 0; prev.set(tgt, cur); }

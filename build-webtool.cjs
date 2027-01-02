@@ -236,11 +236,13 @@ const html = `<!doctype html>
     if (!manifestKey) throw new Error('not a SCORM course file');
     var targets = core.collectTargets(names, fflate.strFromU8(files[manifestKey]), false);
     if (!targets.length) throw new Error('no course pages found inside');
-    var injection = core.buildInjection(guardSource, buildConfig());
+    var injection = core.asciiEscape(core.buildInjection(guardSource, buildConfig()));
     var pages = 0, updated = false;
     targets.forEach(function (n) {
-      var r = core.injectHtml(fflate.strFromU8(files[n]), injection);
-      if (r.injected) { files[n] = fflate.strToU8(r.html); pages++; if (r.updated) updated = true; }
+      var page = core.decodePage(files[n], fflate.strFromU8);
+      if (!page) return;   // UTF-16 or unsupported encoding — leave untouched
+      var r = core.injectHtml(page.text, injection);
+      if (r.injected) { files[n] = fflate.strToU8(r.html, page.latin1); pages++; if (r.updated) updated = true; }
     });
     var base = name.replace(/\\.zip$/i, '').replace(/-protected$/i, '');  // avoid "...-protected-protected.zip"
     return { out: fflate.zipSync(files, { level: 6 }), outName: base + '-protected.zip', pages: pages, updated: updated };

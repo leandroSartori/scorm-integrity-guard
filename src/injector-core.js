@@ -15,6 +15,22 @@
     return (guardSource.match(/VERSION\s*=\s*'([^']+)'/) || [null, '0'])[1];
   }
 
+  // Escape non-ASCII to \uXXXX so the injected code is pure ASCII and survives
+  // being written back into a non-UTF-8 (e.g. windows-1252) page uncorrupted.
+  function asciiEscape(s) {
+    return s.replace(/[^\x00-\x7F]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });
+  }
+
+  // Decode a page without damaging it. Older SCORM courses are often
+  // windows-1252; decoding those as UTF-8 destroys accented letters. Returns
+  // { text, latin1 } — re-encode with the same `latin1` flag — or null for
+  // UTF-16 (left untouched). `strFromU8` is fflate's (supports a latin1 arg).
+  function decodePage(u8, strFromU8) {
+    if ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF)) return null; // UTF-16 BOM
+    try { new TextDecoder('utf-8', { fatal: true }).decode(u8); return { text: strFromU8(u8), latin1: false }; }
+    catch (e) { return { text: strFromU8(u8, true), latin1: true }; }   // byte-for-byte latin1
+  }
+
   function buildInjection(guardSource, cfg) {
     // The slash in the closing tags is escaped (<\/script>) so this file can
     // itself be inlined into an HTML page without the parser ending early;
@@ -81,6 +97,8 @@
   return {
     MARKER: MARKER,
     guardVersion: guardVersion,
+    asciiEscape: asciiEscape,
+    decodePage: decodePage,
     buildInjection: buildInjection,
     injectHtml: injectHtml,
     stripInjection: stripInjection,

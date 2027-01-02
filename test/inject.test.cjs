@@ -91,5 +91,34 @@ test('output is a valid zip that round-trips', () => {
   assert.ok(files['imsmanifest.xml'] && files['index.html'] && files['assets/logo.png']);
 });
 
+const MANIFEST_MIN = '<manifest><resources><resource href="index.html"/></resources></manifest>';
+
+test('windows-1252 / latin1 pages keep their bytes after protecting', () => {
+  // café naïve with é/ï as single latin1 bytes (0xE9 / 0xEF) in a non-UTF-8 page
+  const html = '<!doctype html><html><head><meta charset="windows-1252"></head><body>café naïve</body></html>';
+  const latin1 = strToU8(html, true);
+  assert.ok(latin1.indexOf(0xE9) !== -1, 'fixture should hold a raw 0xE9 byte');
+  const zip = Buffer.from(zipSync({ 'imsmanifest.xml': strToU8(MANIFEST_MIN), 'index.html': latin1 }));
+  const out = unzipSync(new Uint8Array(injectIntoZip(zip, {}).output))['index.html'];
+  assert.ok(out.indexOf(0xE9) !== -1 && out.indexOf(0xEF) !== -1, 'accented bytes must be preserved');
+  assert.ok(strFromU8(out, true).indexOf('SIG-INJECTED') !== -1, 'guard still injected');
+});
+
+test('UTF-8 pages are unchanged after protecting', () => {
+  const html = '<!doctype html><html><head><meta charset="utf-8"></head><body>café naïve</body></html>';
+  const zip = Buffer.from(zipSync({ 'imsmanifest.xml': strToU8(MANIFEST_MIN), 'index.html': strToU8(html) }));
+  const out = strFromU8(unzipSync(new Uint8Array(injectIntoZip(zip, {}).output))['index.html']);
+  assert.ok(out.indexOf('café naïve') !== -1, 'UTF-8 accents preserved');
+  assert.ok(out.indexOf('SIG-INJECTED') !== -1);
+});
+
+test('UTF-16 pages are left untouched (skipped)', () => {
+  const utf16 = new Uint8Array([0xFF, 0xFE, 0x3C, 0x00]); // BOM + '<'
+  const zip = Buffer.from(zipSync({ 'imsmanifest.xml': strToU8(MANIFEST_MIN), 'index.html': utf16 }));
+  const r = injectIntoZip(zip, {});
+  assert.strictEqual(r.report.targets.length, 0, 'UTF-16 page should be skipped');
+  assert.deepStrictEqual(Array.from(unzipSync(new Uint8Array(r.output))['index.html']), [0xFF, 0xFE, 0x3C, 0x00]);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
