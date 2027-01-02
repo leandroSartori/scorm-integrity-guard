@@ -46,6 +46,9 @@ const html = `<!doctype html>
   .card{width:100%;max-width:620px;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
   .card-h{font-size:17px;font-weight:700;margin:0 0 3px}
   .card-sub{font-size:13.5px;color:var(--muted);margin:0 0 16px}
+  .card-logo{display:flex;align-items:center;gap:12px;margin:0 0 8px}
+  .card-logo .mark{width:42px;height:42px;border-radius:12px}
+  .card-logo .logo-title{font-weight:800;font-size:23px;letter-spacing:-.01em;color:var(--ink)}
   .drop{border:2px dashed rgba(125,211,252,.4);border-radius:14px;padding:44px 20px;text-align:center;transition:.15s;cursor:pointer;background:rgba(56,189,248,.04)}
   .drop:hover{border-color:rgba(125,211,252,.7);background:rgba(56,189,248,.08)}
   .drop.hot{border-color:var(--cyan);background:rgba(56,189,248,.14);box-shadow:inset 0 0 40px rgba(56,189,248,.12)}
@@ -120,7 +123,7 @@ const html = `<!doctype html>
 
 <main class="workspace">
   <div class="card">
-    <h2 class="card-h">Protect a course</h2>
+    <div class="card-logo"><span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#05101f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></span><span class="logo-title">SCORM Guard</span></div>
     <p class="card-sub">Drop your SCORM .zip file(s) below, choose the protections you want, then download the guarded copies and upload them to your LMS like normal courses.</p>
 
     <div class="drop" id="drop">
