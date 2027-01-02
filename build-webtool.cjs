@@ -46,9 +46,9 @@ const html = `<!doctype html>
   .card{width:100%;max-width:620px;background:linear-gradient(180deg,var(--panel),rgba(10,16,32,.5));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
   .card-h{font-size:17px;font-weight:700;margin:0 0 3px}
   .card-sub{font-size:13.5px;color:var(--muted);margin:0 0 16px;text-align:center}
-  .card-logo{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 10px}
-  .card-logo .mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 22px rgba(56,189,248,.5)}
-  .card-logo .logo-title{font-weight:800;font-size:23px;letter-spacing:-.01em;color:var(--ink)}
+  .card-logo{display:flex;flex-direction:column;align-items:center;gap:10px;margin:2px 0 12px}
+  .card-logo .mark{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 0 24px rgba(56,189,248,.5)}
+  .card-logo .logo-title{font-weight:800;font-size:22px;letter-spacing:-.01em;color:var(--ink)}
   .drop{border:2px dashed rgba(125,211,252,.4);border-radius:14px;padding:44px 20px;text-align:center;transition:.15s;cursor:pointer;background:rgba(56,189,248,.04)}
   .drop:hover{border-color:rgba(125,211,252,.7);background:rgba(56,189,248,.08)}
   .drop.hot{border-color:var(--cyan);background:rgba(56,189,248,.14);box-shadow:inset 0 0 40px rgba(56,189,248,.12)}
