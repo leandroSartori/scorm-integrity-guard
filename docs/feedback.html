@@ -80,8 +80,8 @@
         <input id="env" placeholder="e.g. Docebo · Chrome 121 on Windows"></label>
       <label class="fld"><span>Your email (optional, if you'd like a reply)</span>
         <input id="email" type="email" placeholder="you@example.com"></label>
-      <button class="send" type="submit">Send feedback</button>
-      <div class="or">This opens your email app. Prefer to write directly? <a href="mailto:hello@scormguard.com">hello@scormguard.com</a></div>
+      <button class="send" id="sendBtn" type="submit">Send feedback</button>
+      <div class="or" id="status">Sent straight to our team — no email app needed.</div>
     </form>
 
     <div class="sec">What helps most</div>
@@ -99,18 +99,43 @@
 <script>
 (function () {
   var form = document.getElementById('fb');
+  var btn = document.getElementById('sendBtn');
+  var status = document.getElementById('status');
+  // Sends the message to leandrosartori2@gmail.com via Formsubmit (no backend,
+  // no email app on the visitor's side). First submission triggers a one-time
+  // confirmation email to the owner, who clicks it once to activate the form.
+  var ENDPOINT = 'https://formsubmit.co/ajax/leandrosartori2@gmail.com';
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var kind = document.getElementById('kind').value;
-    var msg = document.getElementById('msg').value;
-    var env = document.getElementById('env').value;
     var email = document.getElementById('email').value;
-    var body = msg + '\n\n---\nType: ' + kind +
-      (env ? '\nLMS & browser: ' + env : '') +
-      (email ? '\nReply to: ' + email : '');
-    window.location.href = 'mailto:hello@scormguard.com' +
-      '?subject=' + encodeURIComponent('SCORM Guard feedback — ' + kind) +
-      '&body=' + encodeURIComponent(body);
+    var payload = {
+      _subject: 'SCORM Guard feedback — ' + kind,
+      _template: 'table',
+      Type: kind,
+      Message: document.getElementById('msg').value,
+      Environment: document.getElementById('env').value || '(not given)'
+    };
+    if (email) payload.email = email;   // becomes the reply-to address
+
+    btn.disabled = true; btn.textContent = 'Sending…'; status.textContent = '';
+    fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (!res.ok) throw new Error('status ' + res.status);
+      return res.json();
+    }).then(function () {
+      form.innerHTML = '<div style="text-align:center;padding:26px 0">' +
+        '<div style="font-size:42px;color:#34d399">&#10003;</div>' +
+        '<h3 style="margin:12px 0 6px;font-size:20px">Thank you!</h3>' +
+        '<p style="color:var(--muted);margin:0">Your feedback was sent — we read every message.</p></div>';
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = 'Send feedback';
+      status.innerHTML = 'Sorry, that didn\'t go through. Please email <a href="mailto:leandrosartori2@gmail.com">leandrosartori2@gmail.com</a> directly.';
+    });
   });
 })();
 </script>
