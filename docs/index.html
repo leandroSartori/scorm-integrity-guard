@@ -68,6 +68,13 @@
   .btn-ghost:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2)}
   .btn.sm{padding:9px 16px;font-size:14px}
   .btn.btn-lg{padding:15px 28px;font-size:16px;border-radius:13px}
+  @keyframes sgGlow{
+    0%,100%{box-shadow:0 0 0 1px rgba(125,211,252,.35),0 0 0 0 rgba(56,189,248,0),0 16px 38px -12px rgba(56,189,248,.7)}
+    50%{box-shadow:0 0 0 1px rgba(125,211,252,.55),0 0 30px 7px rgba(56,189,248,.5),0 18px 46px -10px rgba(79,124,255,.9)}
+  }
+  .btn-primary.glow{animation:sgGlow 2.2s ease-in-out infinite}
+  .btn-primary.glow:hover{animation:none}
+  @media(prefers-reduced-motion:reduce){.btn-primary.glow{animation:none}}
   .btn.disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.3)}
 
   /* hero */
@@ -213,7 +220,7 @@
       <h1>Make sure a <span class="grad">human</span> — not an <span class="grad">AI</span> — completed the training.</h1>
       <p class="lead">AI tools can now log in your LMS and finish any e-learning course. SCORM Guard injects an algorithm into your SCORM package that detects non-human behaviour and stops the course — all of it <strong>without sharing any data</strong>.</p>
       <div class="hero-cta">
-        <a class="btn btn-primary btn-lg" href="#get">Protect your courses &rarr;</a>
+        <a class="btn btn-primary btn-lg glow" href="#get">Protect your courses &rarr;</a>
         <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
       </div>
     </div>
